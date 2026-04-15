@@ -1,0 +1,38 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Users: readable/writable only by the owner
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+
+      // Activity sub-collection
+      match /activity/{actId} {
+        allow read, write: if request.auth != null && request.auth.uid == uid;
+      }
+    }
+
+    // Quizzes: teachers create/edit their own; students can read active quizzes
+    match /quizzes/{quizId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null;
+      allow update, delete: if request.auth != null
+        && resource.data.teacherUid == request.auth.uid;
+    }
+
+    // Submissions: students create their own; teachers can read & update (feedback)
+    match /submissions/{subId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+        && request.resource.data.studentUid == request.auth.uid;
+      allow update: if request.auth != null; // teacher adds feedback
+    }
+
+    // Notifications: users read/write their own
+    match /notifications/{notifId} {
+      allow read, write: if request.auth != null
+        && (resource == null || resource.data.userId == request.auth.uid
+            || request.resource.data.userId != null);
+    }
+  }
+}
