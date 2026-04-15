@@ -56,7 +56,7 @@ This guide will help you deploy the frontend and backend to production so anyone
    - In Vercel, go to Settings → Environment Variables
    - Add all variables from `frontend/.env.example`:
      ```
-     VITE_API_URL=https://thinkathon-backend-xxxxx.onrender.com
+     VITE_BACKEND_URL=https://thinkathon-backend-xxxxx.onrender.com
      VITE_FIREBASE_API_KEY=[your value]
      VITE_FIREBASE_AUTH_DOMAIN=[your value]
      VITE_FIREBASE_PROJECT_ID=[your value]
@@ -135,7 +135,7 @@ Once deployed:
 - [ ] `PORT=5000`
 
 ### Frontend (.env)
-- [ ] `VITE_API_URL` - Your deployed backend URL
+- [ ] `VITE_BACKEND_URL` - Your deployed backend URL
 - [ ] Firebase credentials (get from Firebase Console)
 
 ---
@@ -148,7 +148,7 @@ Once deployed:
 
 ### Socket.io connection errors?
 - Make sure backend service is running (check Render/Railway dashboard)
-- Verify `VITE_API_URL` in frontend points to correct backend URL
+- Verify `VITE_BACKEND_URL` in frontend points to correct backend URL
 
 ### Firebase errors?
 - Verify all Firebase environment variables are correctly added
