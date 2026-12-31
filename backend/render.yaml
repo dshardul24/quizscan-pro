@@ -1,16 +1,23 @@
 services:
   - type: web
     name: thinkathon-backend
+    rootDir: backend
     env: node
     plan: free
-    buildCommand: npm install
+    buildCommand: npm ci
     startCommand: npm start
     envVars:
       - key: NODE_ENV
         value: production
       - key: PORT
         value: 5000
-      - key: GEMINI_API_KEY
+      - key: GROQ_API_KEY
         sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
+      - key: NODE_VERSION
+        value: "24.12.0"
+      - key: GROQ_VISION_MODEL
+        value: qwen/qwen3.8-27b
       - key: CLIENT_URL
-        value: https://your-frontend-url.vercel.app
+        sync: false

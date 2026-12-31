@@ -1,165 +1,38 @@
-# Deployment Guide - QuizScan Pro
+# Deploy QuizScan Pro
 
-This guide will help you deploy the frontend and backend to production so anyone can access the quiz with just a code.
+Use Node 24.12 or newer on both services. Deploy the API, database rules and web client together during a quiet period. Earlier web clients submit directly to Firestore and cannot submit after the rules change.
 
----
+## 1. Firebase
 
-## Option 1: Render + Vercel (Recommended - Free & Easy)
+Use a single Firebase project for the frontend and backend. Enable Email/Password authentication and create a Firestore database. Register the deployed frontend domain under Authentication → Authorized domains.
 
-### Backend Deployment (Render)
+From the repository root, review `firestore.rules` and `firestore.indexes.json` against existing production configuration. Preserve any rules and indexes for other apps sharing the project. With the Firebase CLI signed in, deploy the reviewed configuration to the intended project.
 
-1. **Create Render Account**
-   - Go to [render.com](https://render.com) and sign up (free)
-   - Connect your GitHub account
-
-2. **Deploy Backend**
-   - Click "New +" → "Web Service"
-   - Connect your GitHub repository
-   - Configuration:
-     - **Name**: `thinkathon-backend`
-     - **Environment**: `Node`
-     - **Build Command**: `npm install`
-     - **Start Command**: `npm start`
-     - **Plan**: Free
-
-3. **Add Environment Variables**
-   - In Render dashboard, go to your service → Environment
-   - Add these variables:
-     ```
-     NODE_ENV=production
-     PORT=5000
-     GEMINI_API_KEY=[your API key]
-     CLIENT_URL=https://your-frontend-url.vercel.app
-     ```
-
-4. **Deploy**
-   - Click "Deploy"
-   - Wait for deployment (2-3 min)
-   - Copy the URL: `https://thinkathon-backend-xxxxx.onrender.com`
-
----
-
-### Frontend Deployment (Vercel)
-
-1. **Create Vercel Account**
-   - Go to [vercel.com](https://vercel.com) and sign up with GitHub
-
-2. **Deploy Frontend**
-   - Click "Add New..." → "Project"
-   - Import your GitHub repository
-   - Configuration:
-     - **Framework Preset**: Vite
-     - **Build Command**: `npm run build`
-     - **Output Directory**: `dist`
-
-3. **Add Environment Variables**
-   - In Vercel, go to Settings → Environment Variables
-   - Add all variables from `frontend/.env.example`:
-     ```
-     VITE_BACKEND_URL=https://thinkathon-backend-xxxxx.onrender.com
-     VITE_FIREBASE_API_KEY=[your value]
-     VITE_FIREBASE_AUTH_DOMAIN=[your value]
-     VITE_FIREBASE_PROJECT_ID=[your value]
-     VITE_FIREBASE_STORAGE_BUCKET=[your value]
-     VITE_FIREBASE_MESSAGING_SENDER_ID=[your value]
-     VITE_FIREBASE_APP_ID=[your value]
-     ```
-
-4. **Deploy**
-   - Click "Deploy"
-   - Wait for completion
-   - Your frontend URL: `https://your-project-name.vercel.app`
-
----
-
-## Option 2: Railway (All-in-One)
-
-### Deploy Backend
-
-1. Go to [railway.app](https://railway.app) → Sign up
-2. Create new project → Deploy from GitHub
-3. Select your backend folder
-4. Add environment variables (same as above)
-5. Deploy
-
-### Deploy Frontend
-
-1. Create new project → Deploy from GitHub
-2. Select your frontend folder
-3. Add build command: `npm run build`
-4. Add environment variables
-5. Deploy
-
-Railway handles both and gives you nice URLs!
-
----
-
-## Option 3: Heroku (Free tier removed, but documented for reference)
-
-If you want to use Heroku's paid plans, follow the same steps with `Procfile` already created.
-
----
-
-## Update `.server.js` for Production
-
-Make sure your backend is ready for production:
-
-```javascript
-// In backend/server.js, update CORS:
-const allowedOrigins = [
-  process.env.CLIENT_URL,
-  'http://localhost:5173',  // Keep for local dev
-  'http://127.0.0.1:5173',
-].filter(Boolean);
+```sh
+firebase deploy --only firestore:rules,firestore:indexes --project YOUR_PROJECT_ID
 ```
 
----
+Wait for the notifications index to finish building. Students now load quiz questions through the API. The teacher who owns the quiz can read its submissions and update feedback. New quizzes are active immediately. Existing drafts can be activated in My Quizzes.
 
-## Sharing the Quiz
+## 2. Express backend
 
-Once deployed:
+Set the service root to `backend`, build with `npm ci` and start with `npm start`. The Render blueprint is in `backend/render.yaml`. Use a single instance for in-memory leaderboard presence and enable WebSocket connections.
 
-1. **Teacher** hosts a quiz on: `https://your-frontend-url.vercel.app`
-2. **Students** visit the same URL and click "Join a Quiz"
-3. **Students** enter the 6-character code
-4. No need to run anything locally! 🎉
+For local development copy `backend/.env.example` to `backend/.env`. For deployment use the host's environment variables and secret store.
 
----
+- Set `CLIENT_URL` to the exact frontend origin, including HTTPS and no trailing slash.
+- Provide Firebase Admin access through Application Default Credentials or the server secret `FIREBASE_SERVICE_ACCOUNT_JSON` containing the complete service account JSON on one line. Use the same project as the web client. Keep key files outside the repository.
+- Set `GROQ_API_KEY` for image generation of quiz questions, text PDFs and teacher chat. The optional variables `GROQ_TEXT_MODEL` and `GROQ_VISION_MODEL` select available models. The latter must accept [Groq vision input](https://console.groq.com/docs/vision). Without an AI key teachers can still write questions manually.
+- The host may supply `PORT`. Locally it defaults to 5000. Check `/health` for process availability, then verify authenticated quiz access separately.
 
-## Environment Variables Checklist
+## 3. Vite frontend
 
-### Backend (.env)
-- [ ] `GEMINI_API_KEY` - From [Google AI Studio](https://makersuite.google.com)
-- [ ] `CLIENT_URL` - Your deployed frontend URL
-- [ ] `NODE_ENV=production`
-- [ ] `PORT=5000`
+Set the Vercel project root to `frontend`, use `npm ci` then `npm run build`, and publish `dist`. Set all Firebase web configuration values listed in `frontend/.env.example` and set `VITE_BACKEND_URL` to the public HTTPS backend origin. Redeploy after changing these values. Never prefix an Admin credential or Groq key with `VITE_`.
 
-### Frontend (.env)
-- [ ] `VITE_BACKEND_URL` - Your deployed backend URL
-- [ ] Firebase credentials (get from Firebase Console)
+For local development copy `frontend/.env.example` to `frontend/.env.local` and use `npm run dev`. When testing from a phone, use the reachable hostname of the backend instead of localhost and set the matching frontend origin on the server.
 
----
+## 4. Verify before opening a class
 
-## Troubleshooting
+Run `npm test` in `backend` and `npm run build` in `frontend`. Use separate teacher and student test accounts. Publish a manual quiz, enter the code, check both leaderboards and let the final answer time out. Compare the student's result with the teacher's submission. Verify that closing a second quiz stops play and that feedback appears in My Results.
 
-### "Quiz code not found" after deployment?
-- Check that `CLIENT_URL` in backend environment matches your frontend URL
-- Verify CORS settings in `backend/server.js`
-
-### Socket.io connection errors?
-- Make sure backend service is running (check Render/Railway dashboard)
-- Verify `VITE_BACKEND_URL` in frontend points to correct backend URL
-
-### Firebase errors?
-- Verify all Firebase environment variables are correctly added
-- Go to Firebase Console → Project Settings → Copy exact values
-
----
-
-## Monitoring & Logs
-
-- **Render**: View logs in service dashboard
-- **Vercel**: View logs in deployment page
-- **Railway**: Real-time logs in project dashboard
-
-Refresh your logs to debug issues!
+Try a text PDF and a JPEG with AI enabled. The scanner accepts text PDFs up to 20 MB and 60,000 extracted characters, and JPEG, PNG or WebP images up to 3 MB. Larger documents must be split. Review generated questions before publishing.

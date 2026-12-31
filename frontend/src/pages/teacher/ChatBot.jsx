@@ -1,9 +1,12 @@
 import { useState, useRef, useEffect } from 'react';
+import { api } from '../../api';
+import { useAuth } from '../../context/AuthContext';
 import toast from 'react-hot-toast';
 
 export default function ChatBot() {
+  const { user } = useAuth();
   const [messages, setMessages] = useState([
-    { role: 'bot', text: '👋 Hi! I\'m your Gemini AI assistant. Send me a message to test if the API is working.' },
+    { role: 'bot', text: '👋 Hi! I\'m your Groq AI assistant. Send me a message to test if the API is working.' },
   ]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -23,20 +26,11 @@ export default function ChatBot() {
     setLoading(true);
 
     try {
-      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:5000';
-      const url = `${backendUrl}/api/chat`;
-      console.log('Fetching from:', url);
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: userMsg }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'API error');
+      const data = await api(user, 'chat', { message: userMsg });
       setMessages(m => [...m, { role: 'bot', text: data.reply }]);
     } catch (err) {
       setMessages(m => [...m, { role: 'error', text: `❌ Error: ${err.message}` }]);
-      toast.error(`Gemini API error: ${err.message}`);
+      toast.error(`Groq API error: ${err.message}`);
     } finally {
       setLoading(false);
     }
@@ -45,14 +39,11 @@ export default function ChatBot() {
   return (
     <div className="app-page">
       <div className="page-header">
-        <h1>🤖 Gemini AI Chat</h1>
-        <p>Test the Gemini API connection by sending text messages</p>
+        <h1>🤖 Groq AI Chat</h1>
+        <p>Test the Groq API connection by sending text messages</p>
       </div>
 
-      <div style={{
-        maxWidth: '700px', margin: '0 auto',
-        display: 'flex', flexDirection: 'column', height: 'calc(100vh - 200px)',
-      }}>
+      <div className="chat-layout">
         {/* Messages */}
         <div className="card" style={{
           flex: 1, overflowY: 'auto', padding: '20px',
@@ -69,7 +60,7 @@ export default function ChatBot() {
                 padding: '12px 16px',
                 borderRadius: msg.role === 'user' ? '16px 16px 4px 16px' : '16px 16px 16px 4px',
                 background: msg.role === 'user'
-                  ? 'linear-gradient(135deg, var(--accent), var(--accent-2))'
+                  ? 'linear-gradient(135deg, var(--accent-fill), var(--accent-2))'
                   : msg.role === 'error'
                     ? 'rgba(244,63,94,0.15)'
                     : 'rgba(255,255,255,0.06)',
@@ -84,7 +75,7 @@ export default function ChatBot() {
                 wordBreak: 'break-word',
                 whiteSpace: 'pre-wrap',
               }}>
-                {msg.role === 'bot' && <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>Gemini</span>}
+                {msg.role === 'bot' && <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>Groq</span>}
                 {msg.text}
               </div>
             </div>
@@ -104,9 +95,10 @@ export default function ChatBot() {
         <form onSubmit={sendMessage} style={{ display: 'flex', gap: '10px' }}>
           <input
             className="form-control"
+            aria-label="Message"
             value={input}
             onChange={e => setInput(e.target.value)}
-            placeholder="Type a message to test Gemini…"
+            placeholder="Type a message to test Groq…"
             autoFocus
             disabled={loading}
             style={{ flex: 1 }}

@@ -50,7 +50,7 @@ export default function StudentDashboard() {
         ))}
       </div>
 
-      <div style={{ display: 'flex', gap: '16px', marginBottom: '32px' }}>
+      <div className="dashboard-actions">
         <button className="btn btn-primary btn-lg" style={{ flex: 1 }} onClick={() => navigate('/student/join')}>
           🔑 Join Quiz with Code
         </button>
@@ -71,14 +71,14 @@ export default function StudentDashboard() {
         </div>
       ) : (
         <div className="table-wrapper">
-          <table className="data-table">
+          <table className="data-table dashboard-table">
             <thead><tr><th>Quiz</th><th>Score</th><th>%</th><th>Feedback</th></tr></thead>
             <tbody>
               {recentSubs.map(s => (
                 <tr key={s.id}>
                   <td><strong>{s.quizTitle || 'Quiz'}</strong></td>
-                  <td style={{ color: 'var(--accent)', fontWeight: 700 }}>{s.score}/{s.totalPossible}</td>
-                  <td>
+                  <td data-label="Score" style={{ color: 'var(--accent)', fontWeight: 700 }}>{s.score}/{s.totalPossible}</td>
+                  <td data-label="Percent">
                     <span style={{
                       fontWeight: 700,
                       color: s.score/s.totalPossible >= 0.7 ? 'var(--success)' : s.score/s.totalPossible >= 0.4 ? 'var(--warning)' : 'var(--danger)'
@@ -86,7 +86,7 @@ export default function StudentDashboard() {
                       {Math.round((s.score/s.totalPossible)*100)}%
                     </span>
                   </td>
-                  <td>
+                  <td data-label="Feedback">
                     {s.feedback
                       ? <span className="badge badge-active">Received</span>
                       : <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Pending</span>}

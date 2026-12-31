@@ -57,13 +57,13 @@ export default function Profile() {
         <p>Manage your account and view activity</p>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
+      <div className="split-layout">
         {/* Account Info */}
         <div className="card">
           <div className="section-title">Account Info</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '24px' }}>
             <div style={{
-              width: '64px', height: '64px', borderRadius: '50%',
+              width: '64px', height: '64px', borderRadius: '50%', flexShrink: 0,
               background: 'linear-gradient(135deg, var(--accent), var(--accent-2))',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               fontSize: '1.8rem', fontWeight: '700', color: '#fff',
@@ -85,18 +85,18 @@ export default function Profile() {
           <div className="section-title">Change Password</div>
           <form onSubmit={handleChangePassword}>
             <div className="form-group">
-              <label>Current Password</label>
-              <input className="form-control" type="password" placeholder="••••••••"
+              <label htmlFor="current-password">Current Password</label>
+              <input id="current-password" autoComplete="current-password" className="form-control" type="password" placeholder="••••••••"
                 value={pwForm.current} onChange={e => setPwForm({ ...pwForm, current: e.target.value })} required />
             </div>
             <div className="form-group">
-              <label>New Password</label>
-              <input className="form-control" type="password" placeholder="••••••••"
+              <label htmlFor="new-password">New Password</label>
+              <input id="new-password" autoComplete="new-password" className="form-control" type="password" placeholder="••••••••"
                 value={pwForm.newPw} onChange={e => setPwForm({ ...pwForm, newPw: e.target.value })} required />
             </div>
             <div className="form-group">
-              <label>Confirm New Password</label>
-              <input className="form-control" type="password" placeholder="••••••••"
+              <label htmlFor="confirm-password">Confirm New Password</label>
+              <input id="confirm-password" autoComplete="new-password" className="form-control" type="password" placeholder="••••••••"
                 value={pwForm.confirm} onChange={e => setPwForm({ ...pwForm, confirm: e.target.value })} required />
             </div>
             <button className="btn btn-primary btn-full" type="submit" disabled={pwLoading}>

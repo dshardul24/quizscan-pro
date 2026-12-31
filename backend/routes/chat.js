@@ -1,5 +1,5 @@
 const express = require('express');
-const groq = require('../config/groq');
+const getGroq = require('../config/groq');
 
 const router = express.Router();
 
@@ -35,19 +35,19 @@ const checkChatRateLimit = (req, res, next) => {
 
 router.post('/chat', checkChatRateLimit, async (req, res) => {
   const { message } = req.body;
-  if (!message) return res.status(400).json({ error: 'Message is required.' });
+  if (typeof message !== 'string' || !message.trim()) return res.status(400).json({ error: 'Message is required.' });
 
-  console.log(`💬 API CALLED: /api/chat (Groq) — "${message.substring(0, 50)}..."`);
+
 
   try {
-    const completion = await groq.chat.completions.create({
+    const completion = await getGroq().chat.completions.create({
       messages: [
         {
           role: 'user',
           content: message,
         },
       ],
-      model: 'llama-3.1-8b-instant',
+      model: process.env.GROQ_TEXT_MODEL || 'llama-3.3-70b-versatile',
     });
 
     const text = completion.choices[0]?.message?.content || '';
@@ -65,7 +65,7 @@ router.post('/chat', checkChatRateLimit, async (req, res) => {
       });
     }
 
-    return res.status(500).json({ error: err.message, details: err.toString() });
+    return res.status(err.status === 503 ? 503 : 502).json({ error: err.status === 503 ? err.message : 'Chat temporarily unavailable.' });
   }
 });
 

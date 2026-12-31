@@ -44,8 +44,9 @@ export default function ForgotPassword() {
         ) : (
           <form onSubmit={handleSubmit}>
             <div className="form-group">
-              <label>Email Address</label>
+              <label htmlFor="reset-email">Email Address</label>
               <input
+                id="reset-email" autoComplete="email"
                 className="form-control"
                 type="email"
                 placeholder="you@example.com"

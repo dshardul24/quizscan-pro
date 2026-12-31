@@ -33,8 +33,9 @@ export default function Login() {
 
         <form onSubmit={handleSubmit}>
           <div className="form-group">
-            <label>Email Address</label>
+            <label htmlFor="login-email">Email Address</label>
             <input
+              id="login-email" autoComplete="username"
               className="form-control"
               type="email"
               placeholder="you@example.com"
@@ -44,8 +45,9 @@ export default function Login() {
             />
           </div>
           <div className="form-group">
-            <label>Password</label>
+            <label htmlFor="login-password">Password</label>
             <input
+              id="login-password" autoComplete="current-password"
               className="form-control"
               type="password"
               placeholder="••••••••"

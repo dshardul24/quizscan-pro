@@ -1,0 +1,89 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { grade, saveAttempt } = require('../routes/quizzes');
+const { scanDocument, validateQuestions } = require('../services/scanService');
+const { EventEmitter } = require('node:events');
+const handlers = require('../socket/socketHandlers');
+
+const question = { question: 'Select B', options: ['A','B','C','D'], correctAnswer: 1 };
+const quiz = { title: 'Quiz', status: 'active', questions: [question], teacherUid: 'teacher' };
+const student = { uid: 'student', name: 'Sam' };
+
+test('grade preserves skips, recognizes the final choice and rejects invalid options', () => {
+  assert.deepEqual(grade([question, question], [null, 1]), { score: 10, totalPossible: 20, correctAnswers: [1,1] });
+  assert.throws(() => grade([question], [4]), /Invalid answer/);
+  assert.throws(() => grade([question], []), /Incomplete/);
+});
+
+function store(quiz) {
+  const records = new Map([['quizzes/q', quiz]]);
+  return {
+    records,
+    collection: name => ({ doc: id => name + '/' + id }),
+    runTransaction: work => work({
+      get: id => ({ exists: records.has(id), data: () => records.get(id) }),
+      create: (id, data) => { assert.ok(!records.has(id)); records.set(id, data); },
+    }),
+  };
+}
+
+test('a retried attempt always returns the single saved grade', async () => {
+  const db = store(quiz);
+  const request = { attemptId: 'a', answers: [1] };
+  const saved = await saveAttempt(db, 'q', student, request);
+  assert.equal(saved.score, 10);
+  assert.deepEqual(await saveAttempt(db, 'q', student, { ...request, answers: [0] }), saved);
+  assert.equal(db.records.size, 2);
+});
+
+test('closed quizzes do not accept new attempts', async () => {
+  const db = store({ ...quiz, status: 'closed' });
+  await assert.rejects(saveAttempt(db, 'q', student, { attemptId: 'a', answers: [1] }), /not active/);
+  assert.equal(db.records.size, 1);
+});
+
+test('scanner rejects corrupt, incomplete or wrong-sized AI responses', () => {
+  for (const value of ['not JSON','[]','[{"question":"missing options"}]']) {
+    assert.throws(() => validateQuestions(value, 1), { status: 422 });
+  }
+});
+
+test('image input uses a multimodal message and validates its answer', async () => {
+  const generated = [{ ...question, suggestedAnswer: 1 }];
+  const client = { chat: { completions: { create: async ({ messages }) => {
+    assert.match(messages[0].content[1].image_url.url, /^data:image\/png;base64,/);
+    return { choices: [{ message: { content: JSON.stringify(generated) } }] };
+  } } } };
+  const file = require('node:path').join(__dirname, '../../frontend/src/assets/hero.png');
+  assert.deepEqual(await scanDocument(file, 'image/png', 1, client), generated);
+});
+
+test('late teacher receives a board, scores update, and changing rooms removes old membership', async () => {
+  const messages = [];
+  const io = new EventEmitter();
+  io.use = () => {};
+  io.to = room => ({ emit: (event, payload) => messages.push({ room, event, payload }) });
+  const snapshot = { data: () => quiz };
+  const db = { collection: () => ({ doc: () => ({ get: async () => snapshot, onSnapshot: () => () => {} }) }) };
+  const rooms = handlers(io, undefined, () => db);
+  function connect(role) {
+    const socket = Object.assign(new EventEmitter(), {
+      data: { user: { uid: role, name: role, role } }, connected: true, id: role,
+      join: room => socket.rooms.add(room), leave: room => socket.rooms.delete(room), rooms: new Set(),
+    });
+    io.emit('connection', socket);
+    return socket;
+  }
+  const join = (socket, quizId) => socket.listeners('join-quiz-room')[0]({ quizId });
+  const learner = connect('student');
+  await join(learner, 'math');
+  rooms.recordScore('math', 'student', 10);
+  const teacher = connect('teacher');
+  await join(teacher, 'math');
+  assert.ok(teacher.rooms.has(messages.at(-1).room));
+  assert.equal(messages.at(-1).payload.entries[0].score, 10);
+  await join(learner, 'history');
+  assert.ok(!learner.rooms.has('quiz:math'));
+  assert.deepEqual(messages.at(-2).payload.entries, []);
+  assert.equal(messages.at(-1).payload.quizId, 'history');
+});

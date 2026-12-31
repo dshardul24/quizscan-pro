@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { collection, query, where, getDocs } from 'firebase/firestore';
-import { db } from '../../firebase/config';
+import { api } from '../../api';
+import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 
 export default function JoinQuiz() {
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);
+  const { user } = useAuth();
   const navigate = useNavigate();
 
   const handleJoin = async (e) => {
@@ -15,12 +16,7 @@ export default function JoinQuiz() {
     if (trimmed.length !== 6) return toast.error('Quiz code must be 6 characters.');
     setLoading(true);
     try {
-      const q = query(collection(db, 'quizzes'), where('code', '==', trimmed));
-      const snap = await getDocs(q);
-      if (snap.empty) return toast.error('No quiz found with that code.');
-      const quiz = { id: snap.docs[0].id, ...snap.docs[0].data() };
-      if (quiz.status === 'closed') return toast.error('This quiz has already closed.');
-      if (quiz.status === 'draft') return toast.error('This quiz is not active yet. Check back soon!');
+      const quiz = await api(user, 'quizzes/join/' + encodeURIComponent(trimmed));
       navigate(`/student/quiz/${quiz.id}`);
     } catch (err) {
       toast.error(err.message);
@@ -40,16 +36,17 @@ export default function JoinQuiz() {
 
         <form onSubmit={handleJoin} className="card">
           <div className="form-group" style={{ marginBottom: '24px' }}>
-            <label>Quiz Code</label>
+            <label htmlFor="quiz-code">Quiz Code</label>
             <input
+              id="quiz-code"
               className="form-control"
               type="text"
-              placeholder="e.g. A1B2C3"
+              placeholder="A1B2C3"
               value={code}
               onChange={e => setCode(e.target.value.toUpperCase())}
               maxLength={6}
               style={{
-                fontSize: '2rem', fontWeight: '800', textAlign: 'center',
+                fontSize: 'clamp(1.25rem, 7vw, 2rem)', fontWeight: '800', textAlign: 'center',
                 letterSpacing: '0.3em', textTransform: 'uppercase',
                 padding: '20px',
               }}

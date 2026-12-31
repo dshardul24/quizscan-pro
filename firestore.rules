@@ -1,38 +1,45 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function ownsQuiz(id) {
+      return signedIn() && get(/databases/$(database)/documents/quizzes/$(id)).data.teacherUid == request.auth.uid;
+    }
 
-    // Users: readable/writable only by the owner
     match /users/{uid} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
-
-      // Activity sub-collection
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.role in ['student', 'teacher'];
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.role == resource.data.role;
       match /activity/{actId} {
-        allow read, write: if request.auth != null && request.auth.uid == uid;
+        allow read, create: if signedIn() && request.auth.uid == uid;
       }
     }
 
-    // Quizzes: teachers create/edit their own; students can read active quizzes
+    // The student API returns questions without answer keys.
     match /quizzes/{quizId} {
-      allow read: if request.auth != null;
-      allow create: if request.auth != null;
-      allow update, delete: if request.auth != null
-        && resource.data.teacherUid == request.auth.uid;
+      allow read: if signedIn() && resource.data.teacherUid == request.auth.uid;
+      allow create: if signedIn() && request.resource.data.teacherUid == request.auth.uid
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'teacher';
+      allow update: if signedIn() && resource.data.teacherUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status in ['active', 'closed'];
     }
 
-    // Submissions: students create their own; teachers can read & update (feedback)
-    match /submissions/{subId} {
-      allow read: if request.auth != null;
-      allow create: if request.auth != null
-        && request.resource.data.studentUid == request.auth.uid;
-      allow update: if request.auth != null; // teacher adds feedback
+    // Only the grading service creates attempts.
+    match /submissions/{id} {
+      allow read: if signedIn() && (resource.data.studentUid == request.auth.uid || ownsQuiz(resource.data.quizId));
+      allow update: if ownsQuiz(resource.data.quizId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['feedback', 'feedbackAt']);
     }
 
-    // Notifications: users read/write their own
-    match /notifications/{notifId} {
-      allow read, write: if request.auth != null
-        && (resource == null || resource.data.userId == request.auth.uid
-            || request.resource.data.userId != null);
+    match /notifications/{id} {
+      allow read: if signedIn() && resource.data.userId == request.auth.uid;
+      allow create: if ownsQuiz(request.resource.data.quizId)
+        && request.resource.data.type == 'feedback';
+      allow update: if signedIn() && resource.data.userId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
     }
   }
 }

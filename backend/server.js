@@ -6,7 +6,7 @@ const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
 const socketHandlers = require('./socket/socketHandlers');
-const geminiRoutes = require('./routes/gemini');
+const scanRoutes = require('./routes/scan');
 const chatRoutes = require('./routes/chat');
 
 const app = express();
@@ -34,13 +34,15 @@ app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
 
 // Routes
-app.use('/api', geminiRoutes);
+app.use('/api/quizzes', require('./routes/quizzes').router);
+app.use('/api', require('./config/firebase').requireRole('teacher'));
+app.use('/api', scanRoutes);
 app.use('/api', chatRoutes);
 
 app.get('/health', (req, res) => res.json({ status: 'ok' }));
 
 // Socket.io
-socketHandlers(io);
+app.locals.rooms = socketHandlers(io);
 
 const PORT = process.env.PORT || 5000;
 server.listen(PORT, () => {
