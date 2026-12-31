@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState, useRef } from 'react';
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
@@ -20,19 +20,30 @@ export const AuthProvider = ({ children }) => {
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  const [reload, setReload] = useState(0);
+  const creating = useRef(false);
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
+    let active = true;
+    let sequence = 0;
+    const unsub = onAuthStateChanged(auth, async firebaseUser => {
+      const current = ++sequence;
+      setLoading(true);
       setUser(firebaseUser);
-      if (firebaseUser) {
-        const snap = await getDoc(doc(db, 'users', firebaseUser.uid));
-        if (snap.exists()) setProfile(snap.data());
-      } else {
-        setProfile(null);
+      setProfile(null);
+      if (firebaseUser && creating.current) return;
+      try {
+        if (firebaseUser) {
+          const snap = await getDoc(doc(db, 'users', firebaseUser.uid));
+          if (active && current === sequence && snap.exists()) setProfile(snap.data());
+        }
+      } catch {
+        // Missing and unavailable profiles share the recovery view.
+      } finally {
+        if (active && current === sequence) setLoading(false);
       }
-      setLoading(false);
     });
-    return unsub;
-  }, []);
+    return () => { active = false; unsub(); };
+  }, [reload]);
 
   const logActivity = async (uid, event) => {
     try {
@@ -45,13 +56,19 @@ export const AuthProvider = ({ children }) => {
   };
 
   const register = async (name, email, password, role) => {
-    const cred = await createUserWithEmailAndPassword(auth, email, password);
-    await updateProfile(cred.user, { displayName: name });
-    const userData = { name, email, role, createdAt: serverTimestamp() };
-    await setDoc(doc(db, 'users', cred.user.uid), userData);
-    setProfile(userData);
-    await logActivity(cred.user.uid, 'account_created');
-    return cred.user;
+    creating.current = true;
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, email, password);
+      await updateProfile(cred.user, { displayName: name });
+      const userData = { name, email, role, createdAt: serverTimestamp() };
+      await setDoc(doc(db, 'users', cred.user.uid), userData);
+      setProfile(userData);
+      await logActivity(cred.user.uid, 'account_created');
+      return cred.user;
+    } finally {
+      creating.current = false;
+      setLoading(false);
+    }
   };
 
   const login = async (email, password) => {
@@ -80,7 +97,14 @@ export const AuthProvider = ({ children }) => {
     <AuthContext.Provider
       value={{ user, profile, loading, register, login, logout, forgotPassword, changePassword }}
     >
-      {!loading && children}
+      {loading ? <div className="empty-state" role="status">Loading account…</div> :
+        user && !['teacher', 'student'].includes(profile?.role) ?
+          <div className="empty-state" role="alert">
+            <h2>Could not load your profile</h2>
+            <p>Check your connection or contact your teacher if your profile is missing.</p>
+            <button className="btn btn-primary" onClick={() => setReload(n => n + 1)}>Retry</button>
+            <button className="btn btn-secondary" onClick={() => signOut(auth)}>Sign out</button>
+          </div> : children}
     </AuthContext.Provider>
   );
 };

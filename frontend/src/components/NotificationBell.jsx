@@ -31,7 +31,15 @@ export default function NotificationBell() {
       orderBy('createdAt', 'desc'),
       limit(20)
     );
+    let initialized = false;
     const unsub = onSnapshot(q, snap => {
+      if (initialized) {
+        for (const change of snap.docChanges()) {
+          const data = change.doc.data();
+          if (change.type === 'added' && !data.read) toast(data.message);
+        }
+      }
+      initialized = true;
       setNotifs(snap.docs.map(d => ({ id: d.id, ...d.data() })));
     });
     return unsub;
@@ -45,15 +53,9 @@ export default function NotificationBell() {
       socket.on('new-quiz-notification', ({ quizTitle, teacherName }) => {
         toast(`📝 New quiz: "${quizTitle}" by ${teacherName}`, { icon: '🔔' });
       });
-      socket.on('feedback-received', ({ studentUid, quizTitle }) => {
-        if (studentUid === user.uid) {
-          toast(`💬 Feedback received for "${quizTitle}"`, { icon: '✨' });
-        }
-      });
     }
     return () => {
       socket.off('new-quiz-notification');
-      socket.off('feedback-received');
     };
   }, [socket, profile, user]);
 
@@ -75,8 +77,10 @@ export default function NotificationBell() {
   };
 
   return (
-    <div className="notif-bell-wrapper" ref={ref}>
-      <button className="notif-bell-btn" onClick={() => { setOpen(o => !o); if (!open) markAllRead(); }}>
+    <div className="notif-bell-wrapper" ref={ref} onKeyDown={e => { if (e.key === 'Escape') setOpen(false); }}
+      onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
+      <button className="notif-bell-btn" aria-label={`Notifications, ${unread} unread`} aria-expanded={open}
+        onClick={() => { setOpen(o => !o); if (!open) markAllRead(); }}>
         🔔
         {unread > 0 && <span className="notif-count">{unread > 9 ? '9+' : unread}</span>}
       </button>
@@ -87,7 +91,7 @@ export default function NotificationBell() {
             <span>Notifications</span>
             {unread > 0 && <span style={{ color: 'var(--accent)' }}>{unread} new</span>}
           </div>
-          <div className="notif-list">
+          <div className="notif-list" tabIndex={0} role="region" aria-label="Recent notifications">
             {notifs.length === 0 ? (
               <div className="notif-empty">No notifications yet</div>
             ) : (

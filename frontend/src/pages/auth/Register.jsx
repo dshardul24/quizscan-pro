@@ -34,42 +34,42 @@ export default function Register() {
 
         <form onSubmit={handleSubmit}>
           <div className="form-group">
-            <label>I am a...</label>
-            <div className="role-selector">
+            <label id="role-label">Choose your role</label>
+            <div className="role-selector" role="group" aria-labelledby="role-label">
               {['teacher', 'student'].map(r => (
-                <div
+                <button type="button" aria-pressed={form.role === r}
                   key={r}
                   className={`role-option ${form.role === r ? 'selected' : ''}`}
                   onClick={() => setForm({ ...form, role: r })}
                 >
                   <div className="role-icon">{r === 'teacher' ? '👨‍🏫' : '🎒'}</div>
                   <div className="role-label">{r.charAt(0).toUpperCase() + r.slice(1)}</div>
-                </div>
+                </button>
               ))}
             </div>
           </div>
 
           <div className="form-group">
-            <label>Full Name</label>
-            <input className="form-control" type="text" placeholder="Your name" value={form.name}
+            <label htmlFor="register-name">Full Name</label>
+            <input id="register-name" autoComplete="name" className="form-control" type="text" placeholder="Your name" value={form.name}
               onChange={e => setForm({ ...form, name: e.target.value })} required />
           </div>
 
           <div className="form-group">
-            <label>Email Address</label>
-            <input className="form-control" type="email" placeholder="you@example.com" value={form.email}
+            <label htmlFor="register-email">Email Address</label>
+            <input id="register-email" autoComplete="email" className="form-control" type="email" placeholder="you@example.com" value={form.email}
               onChange={e => setForm({ ...form, email: e.target.value })} required />
           </div>
 
           <div className="form-row">
             <div className="form-group" style={{ marginBottom: 0 }}>
-              <label>Password</label>
-              <input className="form-control" type="password" placeholder="••••••••" value={form.password}
+              <label htmlFor="register-password">Password</label>
+              <input id="register-password" autoComplete="new-password" className="form-control" type="password" placeholder="••••••••" value={form.password}
                 onChange={e => setForm({ ...form, password: e.target.value })} required />
             </div>
             <div className="form-group" style={{ marginBottom: 0 }}>
-              <label>Confirm</label>
-              <input className="form-control" type="password" placeholder="••••••••" value={form.confirm}
+              <label htmlFor="register-confirm">Confirm</label>
+              <input id="register-confirm" autoComplete="new-password" className="form-control" type="password" placeholder="••••••••" value={form.confirm}
                 onChange={e => setForm({ ...form, confirm: e.target.value })} required />
             </div>
           </div>

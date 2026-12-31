@@ -2,7 +2,7 @@ const express = require('express');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
-const { scanDocument } = require('../services/geminiService');
+const { scanDocument } = require('../services/scanService');
 
 const router = express.Router();
 
@@ -46,24 +46,31 @@ const upload = multer({
 
 router.post('/scan', checkRateLimit, upload.single('document'), async (req, res) => {
   console.log('📄 API CALLED: /api/scan');
-  console.log(`   File: ${req.file?.originalname}, Size: ${req.file?.size} bytes, Questions: ${req.body.questionCount}`);
+  console.log(`   File: ${req.file?.originalname}, Size: ${req.file?.size} bytes, Questions: ${req.body?.questionCount}`);
 
   if (!req.file) return res.status(400).json({ error: 'No file uploaded.' });
 
-  const questionCount = parseInt(req.body.questionCount) || 10;
+  const questionCount = Number(req.body?.questionCount ?? 10);
   const filePath = req.file.path;
   const mimeType = req.file.mimetype;
 
   try {
+    if (!Number.isInteger(questionCount) || questionCount < 1 || questionCount > 50) return res.status(400).json({ error: 'Choose between 1 and 50 questions.' });
     const questions = await scanDocument(filePath, mimeType, questionCount);
     console.log(`   ✅ Generated ${questions.length} questions successfully`);
     res.json({ questions });
   } catch (err) {
     console.error('   ❌ Groq scan error:', err.message);
-    res.status(500).json({ error: err.message });
+    const status = [422, 429, 503].includes(err.status) ? err.status : 502;
+    res.status(status).json({ error: [422, 503].includes(status) ? err.message : 'Generation failed. Please retry or choose a shorter document.' });
   } finally {
     fs.unlink(filePath, () => {});
   }
+});
+
+router.use((error, req, res, next) => {
+  const large = error.code === 'LIMIT_FILE_SIZE';
+  res.status(large ? 413 : 400).json({ error: large ? 'Maximum file size is 20 MB.' : 'Upload a PDF, JPEG, PNG or WebP file.' });
 });
 
 module.exports = router;

@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { backend } from '../api';
 import { io } from 'socket.io-client';
 import { useAuth } from './AuthContext';
 
@@ -11,8 +12,8 @@ export const SocketProvider = ({ children }) => {
 
   useEffect(() => {
     if (user) {
-      const s = io(import.meta.env.VITE_BACKEND_URL || 'http://localhost:5000', {
-        transports: ['websocket'],
+      const s = io(backend, {
+        auth: cb => user.getIdToken().then(token => cb({ token })).catch(() => cb({})),
       });
       socketRef.current = s;
       setSocket(s);

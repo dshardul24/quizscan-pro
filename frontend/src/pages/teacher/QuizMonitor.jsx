@@ -2,17 +2,17 @@ import { useState, useEffect } from 'react';
 import { doc, getDoc, collection, query, where, onSnapshot } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { useAuth } from '../../context/AuthContext';
-import { useSocket } from '../../context/SocketContext';
+import { useQuizRoom } from '../../context/useQuizRoom';
 import { useParams } from 'react-router-dom';
 import Leaderboard from '../../components/Leaderboard';
 
 export default function QuizMonitor() {
   const { quizId } = useParams();
   const { user } = useAuth();
-  const { socket } = useSocket();
+
   const [quiz, setQuiz] = useState(null);
   const [submissions, setSubmissions] = useState([]);
-  const [leaderboard, setLeaderboard] = useState([]);
+  const leaderboard = useQuizRoom(quizId);
 
   useEffect(() => {
     getDoc(doc(db, 'quizzes', quizId)).then(snap => {
@@ -27,21 +27,6 @@ export default function QuizMonitor() {
     });
   }, [quizId]);
 
-  useEffect(() => {
-    if (!socket) return;
-    socket.emit('join-teacher-room', { quizId });
-
-    socket.on('leaderboard-update', (lb) => setLeaderboard(lb));
-    socket.on('submission-received', ({ name, score }) => {
-      // leaderboard auto-updates via socket
-    });
-
-    return () => {
-      socket.off('leaderboard-update');
-      socket.off('submission-received');
-    };
-  }, [socket, quizId]);
-
   if (!quiz) return <div className="app-page"><div className="empty-state"><div className="spinner" /></div></div>;
 
   const totalPossible = (quiz.questions || []).reduce((s, q) => s + (q.points || 10), 0);
@@ -53,12 +38,9 @@ export default function QuizMonitor() {
         <p>Live monitoring · Code: <strong style={{ color: 'var(--accent)', letterSpacing: '0.1em' }}>{quiz.code}</strong> · {submissions.length} submission{submissions.length !== 1 ? 's' : ''}</p>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
+      <div className="split-layout">
         {/* Live Leaderboard */}
-        <div>
-          <div className="section-title">Live Leaderboard</div>
-          <Leaderboard entries={leaderboard} currentUid={null} />
-        </div>
+        <Leaderboard entries={leaderboard} currentUid={null} />
 
         {/* Submissions */}
         <div>

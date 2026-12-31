@@ -2,14 +2,13 @@ import { useState, useEffect } from 'react';
 import { doc, getDoc, collection, query, where, onSnapshot, updateDoc, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { useAuth } from '../../context/AuthContext';
-import { useSocket } from '../../context/SocketContext';
 import { useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 
 export default function StudentResults() {
   const { quizId } = useParams();
   const { user } = useAuth();
-  const { socket } = useSocket();
+
   const [quiz, setQuiz] = useState(null);
   const [submissions, setSubmissions] = useState([]);
   const [feedbacks, setFeedbacks] = useState({});
@@ -41,14 +40,12 @@ export default function StudentResults() {
     // Notify student via Firestore notification
     await addDoc(collection(db, 'notifications'), {
       userId: sub.studentUid,
+      quizId,
       message: `💬 Your teacher left feedback on "${quiz?.title}"`,
       type: 'feedback',
       read: false,
       createdAt: serverTimestamp(),
     });
-
-    // Notify via Socket
-    if (socket) socket.emit('send-feedback', { studentUid: sub.studentUid, quizId, quizTitle: quiz?.title });
 
     toast.success('Feedback sent!');
     setEditing(null);
@@ -73,7 +70,7 @@ export default function StudentResults() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {submissions.map((sub, idx) => (
             <div key={sub.id} className="card">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '12px' }}>
+              <div className="result-heading" style={{ marginBottom: '12px' }}>
                 <div style={{
                   width: '40px', height: '40px', borderRadius: '50%',
                   background: 'linear-gradient(135deg, var(--accent), var(--accent-2))',
@@ -103,7 +100,7 @@ export default function StudentResults() {
               {/* Feedback Section */}
               {editing === sub.id ? (
                 <div style={{ marginTop: '8px' }}>
-                  <textarea className="form-control" rows={3} placeholder="Write feedback for this student…"
+                  <textarea className="form-control" rows={3} aria-label={`Feedback for ${sub.studentName}`} placeholder="Write feedback for this student…"
                     value={fbText} onChange={e => setFbText(e.target.value)} style={{ marginBottom: '10px', resize: 'vertical' }} />
                   <div style={{ display: 'flex', gap: '8px' }}>
                     <button className="btn btn-primary btn-sm" onClick={() => submitFeedback(sub)}>Send Feedback</button>
@@ -111,7 +108,7 @@ export default function StudentResults() {
                   </div>
                 </div>
               ) : (
-                <div style={{ marginTop: '8px', display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
+                <div className="feedback-row">
                   {sub.feedback && (
                     <div style={{ flex: 1, background: 'rgba(139,92,246,0.08)', borderRadius: 'var(--radius-sm)', padding: '10px 14px', fontSize: '0.875rem', border: '1px solid rgba(139,92,246,0.2)' }}>
                       <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>Teacher Feedback</span>

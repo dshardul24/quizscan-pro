@@ -18,18 +18,19 @@ export default function MyQuizzes() {
     return onSnapshot(q, snap => setQuizzes(snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0))));
   }, [user]);
 
-  const setStatus = async (quizId, status, quiz) => {
-    await updateDoc(doc(db, 'quizzes', quizId), { status });
-    if (socket) {
-      if (status === 'active') socket.emit('activate-quiz', { quizId });
-      if (status === 'closed') socket.emit('close-quiz', { quizId });
-    }
-    toast.success(`Quiz ${status === 'active' ? 'activated' : status === 'closed' ? 'closed' : 'set to draft'}!`);
+  const setStatus = async (quizId, status) => {
+    try {
+      await updateDoc(doc(db, 'quizzes', quizId), { status });
+      if (status === 'active') socket?.emit('new-quiz-published', { quizId });
+      toast.success(status === 'active' ? 'Quiz activated!' : 'Quiz closed!');
+    } catch { toast.error('Could not update the quiz. Please retry.'); }
   };
 
-  const copyCode = (code) => {
-    navigator.clipboard.writeText(code);
-    toast.success('Quiz code copied!');
+  const copyCode = async code => {
+    try {
+      await navigator.clipboard.writeText(code);
+      toast.success('Quiz code copied!');
+    } catch { toast('Quiz code: ' + code); }
   };
 
   return (
@@ -52,7 +53,7 @@ export default function MyQuizzes() {
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {quizzes.map(q => (
-            <div key={q.id} className="card" style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
+            <div key={q.id} className="card quiz-list-item">
               <div style={{ flex: 1 }}>
                 <div style={{ fontWeight: 700, fontSize: '1.05rem', marginBottom: '4px' }}>{q.title}</div>
                 <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -71,15 +72,15 @@ export default function MyQuizzes() {
                 <div className="code-value" style={{ fontSize: '1.6rem' }}>{q.code}</div>
               </div>
 
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <div className="quiz-actions">
                 <button className="btn btn-secondary btn-sm" onClick={() => copyCode(q.code)}>📋 Copy Code</button>
                 {q.status === 'draft' && (
-                  <button className="btn btn-success btn-sm" onClick={() => setStatus(q.id, 'active', q)}>▶ Activate</button>
+                  <button className="btn btn-success btn-sm" onClick={() => setStatus(q.id, 'active')}>▶ Activate</button>
                 )}
                 {q.status === 'active' && (
                   <>
                     <button className="btn btn-secondary btn-sm" onClick={() => navigate(`/teacher/monitor/${q.id}`)}>📊 Monitor</button>
-                    <button className="btn btn-danger btn-sm" onClick={() => setStatus(q.id, 'closed', q)}>⏹ Close</button>
+                    <button className="btn btn-danger btn-sm" onClick={() => setStatus(q.id, 'closed')}>⏹ Close</button>
                   </>
                 )}
                 {q.status === 'closed' && (

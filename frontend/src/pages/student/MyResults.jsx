@@ -36,8 +36,7 @@ export default function MyResults() {
             const isExpanded = expanded === s.id;
             return (
               <div key={s.id} className="card">
-                <div
-                  style={{ display: 'flex', alignItems: 'center', gap: '16px', cursor: 'pointer' }}
+                <button type="button" className="result-heading" aria-expanded={isExpanded}
                   onClick={() => setExpanded(isExpanded ? null : s.id)}
                 >
                   <div style={{
@@ -69,7 +68,7 @@ export default function MyResults() {
                   </div>
 
                   <div style={{ color: 'var(--text-muted)', fontSize: '1rem' }}>{isExpanded ? '▲' : '▼'}</div>
-                </div>
+                </button>
 
                 {isExpanded && (
                   <div style={{ marginTop: '20px', paddingTop: '20px', borderTop: '1px solid var(--border)' }}>

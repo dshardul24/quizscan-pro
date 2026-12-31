@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { collection, query, where, onSnapshot, getDocs } from 'firebase/firestore';
+import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
@@ -13,28 +13,33 @@ export default function TeacherDashboard() {
   useEffect(() => {
     if (!user) return;
     const q = query(collection(db, 'quizzes'), where('teacherUid', '==', user.uid));
-    const unsub = onSnapshot(q, async (snap) => {
+    let listeners = [];
+    const stop = onSnapshot(q, snap => {
+      listeners.forEach(unsubscribe => unsubscribe());
       const qs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       setQuizzes(qs);
-
-      let totalSubs = 0;
-      let totalScore = 0;
-      for (const quiz of qs) {
-        const subSnap = await getDocs(query(collection(db, 'submissions'), where('quizId', '==', quiz.id)));
-        totalSubs += subSnap.size;
-        subSnap.forEach(s => {
-          const d = s.data();
-          if (d.totalPossible > 0) totalScore += (d.score / d.totalPossible) * 100;
+      const scores = new Map();
+      function refresh() {
+        const values = [...scores.values()].flat();
+        setStats({
+          total: qs.length, active: qs.filter(q => q.status === 'active').length,
+          submissions: values.length,
+          avgScore: values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : 0,
         });
       }
-      setStats({
-        total: qs.length,
-        active: qs.filter(q => q.status === 'active').length,
-        submissions: totalSubs,
-        avgScore: totalSubs > 0 ? Math.round(totalScore / totalSubs) : 0,
-      });
+      refresh();
+      listeners = qs.map(quiz => onSnapshot(
+        query(collection(db, 'submissions'), where('quizId', '==', quiz.id)),
+        result => {
+          scores.set(quiz.id, result.docs.map(d => {
+            const { score, totalPossible } = d.data();
+            return totalPossible > 0 ? (score / totalPossible) * 100 : 0;
+          }));
+          refresh();
+        }
+      ));
     });
-    return unsub;
+    return () => { stop(); listeners.forEach(unsubscribe => unsubscribe()); };
   }, [user]);
 
   const recentQuizzes = [...quizzes].sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0)).slice(0, 5);
@@ -61,7 +66,7 @@ export default function TeacherDashboard() {
         ))}
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+      <div className="dashboard-heading">
         <div className="section-title" style={{ margin: 0 }}>Recent Quizzes</div>
         <button className="btn btn-primary btn-sm" onClick={() => navigate('/teacher/create-quiz')}>+ Create Quiz</button>
       </div>
@@ -77,17 +82,17 @@ export default function TeacherDashboard() {
         </div>
       ) : (
         <div className="table-wrapper">
-          <table className="data-table">
+          <table className="data-table dashboard-table">
             <thead><tr><th>Title</th><th>Code</th><th>Questions</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>
               {recentQuizzes.map(q => (
                 <tr key={q.id}>
                   <td><strong>{q.title}</strong></td>
-                  <td><span style={{ fontFamily: 'monospace', color: 'var(--accent)', fontWeight: 700 }}>{q.code}</span></td>
-                  <td>{q.questions?.length || 0}</td>
-                  <td><span className={`badge badge-${q.status}`}>{q.status}</span></td>
-                  <td>
-                    <div style={{ display: 'flex', gap: '8px' }}>
+                  <td data-label="Code"><span style={{ fontFamily: 'monospace', color: 'var(--accent)', fontWeight: 700 }}>{q.code}</span></td>
+                  <td data-label="Questions">{q.questions?.length || 0}</td>
+                  <td data-label="Status"><span className={`badge badge-${q.status}`}>{q.status}</span></td>
+                  <td className="row-actions">
+                    <div className="quiz-actions">
                       <button className="btn btn-secondary btn-sm" onClick={() => navigate(`/teacher/monitor/${q.id}`)}>Monitor</button>
                       <button className="btn btn-secondary btn-sm" onClick={() => navigate(`/teacher/results/${q.id}`)}>Results</button>
                     </div>

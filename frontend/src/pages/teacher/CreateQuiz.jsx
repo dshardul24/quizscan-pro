@@ -5,17 +5,18 @@ import { db } from '../../firebase/config';
 import { useAuth } from '../../context/AuthContext';
 import { useSocket } from '../../context/SocketContext';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
+import { api } from '../../api';
 import toast from 'react-hot-toast';
 
 const genCode = () => Math.random().toString(36).substring(2, 8).toUpperCase();
 const LETTERS = ['A', 'B', 'C', 'D'];
 
-const emptyQuestion = () => ({
-  id: Date.now().toString(),
+const emptyQuestion = (timeSeconds) => ({
+  id: Math.random().toString(36).slice(2),
   question: '',
   options: ['', '', '', ''],
   correctAnswer: 0,
-  timeSeconds: 30,
+  timeSeconds,
 });
 
 export default function CreateQuiz() {
@@ -45,16 +46,15 @@ export default function CreateQuiz() {
     if (!file) return toast.error('Please select a document.');
     if (!title.trim()) return toast.error('Please enter a quiz title.');
 
+    const limit = file.type === 'application/pdf' ? 20 : 3;
+    if (file.size > limit * 1024 * 1024) return toast.error('File exceeds ' + limit + ' MB.');
     setScanning(true);
     const fd = new FormData();
     fd.append('document', file);
     fd.append('questionCount', questionCount);
 
     try {
-      const res = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/scan`, { method: 'POST', body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Scan failed');
-
+      const data = await api(user, 'scan', fd);
       const formatted = data.questions.map((q, i) => ({
         id: `${Date.now()}-${i}`,
         question: q.question,
@@ -72,6 +72,15 @@ export default function CreateQuiz() {
     }
   };
 
+  const editManually = event => {
+    if (!event.currentTarget.form.reportValidity()) return;
+    if (!title.trim()) return toast.error('Please enter a quiz title.');
+    setQuestions(items => items.length
+      ? items.map(item => ({ ...item, timeSeconds: timePerQuestion }))
+      : [emptyQuestion(timePerQuestion)]);
+    setStep(2);
+  };
+
   // ── Step 2: Edit questions ─────────────────────────────
   const updateQuestion = (id, field, value) =>
     setQuestions(qs => qs.map(q => q.id === id ? { ...q, [field]: value } : q));
@@ -81,7 +90,7 @@ export default function CreateQuiz() {
 
   const deleteQuestion = (id) => setQuestions(qs => qs.filter(q => q.id !== id));
 
-  const addQuestion = () => setQuestions(qs => [...qs, emptyQuestion()]);
+  const addQuestion = () => setQuestions(qs => [...qs, emptyQuestion(timePerQuestion)]);
 
   const onDragEnd = ({ destination, source }) => {
     if (!destination) return;
@@ -106,16 +115,12 @@ export default function CreateQuiz() {
         teacherUid: user.uid,
         teacherName: profile.name,
         questions: questions.map(({ id, ...rest }) => rest),
-        status: 'draft',
+        status: 'active',
         timePerQuestion,
         createdAt: serverTimestamp(),
       });
 
-      // Notify all students via socket
-      if (socket) {
-        socket.emit('new-quiz-published', { quizTitle: title, quizCode: code, teacherName: profile.name });
-      }
-
+      socket?.emit('new-quiz-published', { quizId: docRef.id });
       toast.success('Quiz published! 🎉');
       navigate(`/teacher/quizzes`);
     } catch (err) {
@@ -149,14 +154,14 @@ export default function CreateQuiz() {
         <form onSubmit={handleScan}>
           <div className="card" style={{ maxWidth: '600px', margin: '0 auto' }}>
             <div className="form-group">
-              <label>Quiz Title</label>
-              <input className="form-control" type="text" placeholder="e.g. Chapter 3 — Photosynthesis"
+              <label htmlFor="quiz-title">Quiz Title</label>
+              <input id="quiz-title" className="form-control" type="text" placeholder="e.g. Photosynthesis"
                 value={title} onChange={e => setTitle(e.target.value)} required />
             </div>
 
             <div className="form-group">
-              <label>Number of Questions: <strong style={{ color: 'var(--accent)' }}>{questionCount}</strong></label>
-              <input type="range" min={5} max={50} value={questionCount}
+              <label htmlFor="question-count">Number of Questions <strong style={{ color: 'var(--accent)' }}>{questionCount}</strong></label>
+              <input id="question-count" type="range" min={5} max={50} value={questionCount}
                 onChange={e => setQuestionCount(Number(e.target.value))} />
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '4px' }}>
                 <span>5</span><span>50</span>
@@ -164,18 +169,18 @@ export default function CreateQuiz() {
             </div>
 
             <div className="form-group">
-              <label>Time per Question (seconds)</label>
+              <label htmlFor="question-duration">Time per Question (seconds)</label>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                 {[15, 30, 45, 60, 90, 120].map(t => (
-                  <button key={t} type="button"
+                  <button key={t} type="button" aria-pressed={timePerQuestion === t}
                     className={`btn btn-sm ${timePerQuestion === t ? 'btn-primary' : 'btn-secondary'}`}
                     onClick={() => setTimePerQuestion(t)}
                   >{t}s</button>
                 ))}
               </div>
-              <div style={{ marginTop: '10px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div style={{ marginTop: '10px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                 <span style={{ fontSize: '0.825rem', color: 'var(--text-secondary)' }}>Custom:</span>
-                <input className="form-control" type="number" min={5} max={600} value={timePerQuestion}
+                <input id="question-duration" className="form-control" type="number" min={5} max={600} value={timePerQuestion}
                   onChange={e => setTimePerQuestion(Number(e.target.value))}
                   style={{ width: '100px' }} />
                 <span style={{ fontSize: '0.825rem', color: 'var(--text-secondary)' }}>seconds</span>
@@ -183,8 +188,9 @@ export default function CreateQuiz() {
             </div>
 
             <div className="form-group">
-              <label>Upload Document (PDF or Image)</label>
-              <div style={{
+              <label htmlFor="upload-document">Upload for AI generation (optional)</label>
+              <button id="upload-document" type="button" style={{
+                width: '100%', lineHeight: 1.5,
                 border: '2px dashed var(--border)', borderRadius: 'var(--radius-md)',
                 padding: '32px', textAlign: 'center', cursor: 'pointer',
                 background: file ? 'rgba(139,92,246,0.06)' : 'rgba(255,255,255,0.02)',
@@ -195,17 +201,21 @@ export default function CreateQuiz() {
                   {file ? '📄' : '☁️'}
                 </div>
                 <div style={{ fontSize: '0.9rem', color: file ? 'var(--accent)' : 'var(--text-secondary)' }}>
-                  {file ? file.name : 'Click to upload PDF or image (max 20MB)'}
+                  {file ? file.name : 'Text PDF up to 20 MB or PNG, JPEG or WebP up to 3 MB'}
                 </div>
-                <input id="doc-input" type="file" accept=".pdf,image/*" style={{ display: 'none' }}
-                  onChange={e => setFile(e.target.files[0])} />
-              </div>
+              </button>
+              <input id="doc-input" type="file" accept=".pdf,image/png,image/jpeg,image/webp" style={{ display: 'none' }}
+                onChange={e => setFile(e.target.files[0])} />
             </div>
 
             <button className="btn btn-primary btn-full btn-lg" type="submit" disabled={scanning}>
               {scanning
-                ? <><span className="spinner" /> Scanning with Gemini AI…</>
+                ? <><span className="spinner" /> Scanning with Groq AI…</>
                 : '🤖 Scan & Generate Questions →'}
+            </button>
+            <button type="button" className="btn btn-secondary btn-full" style={{ marginTop: 12 }}
+              disabled={scanning} onClick={editManually}>
+              {questions.length ? 'Continue editing questions' : 'Write questions manually'}
             </button>
           </div>
         </form>
@@ -214,9 +224,9 @@ export default function CreateQuiz() {
       {/* ── STEP 2 ── */}
       {step === 2 && (
         <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+          <div className="editor-heading">
             <p style={{ color: 'var(--text-secondary)' }}>{questions.length} questions · Click an option to mark it correct</p>
-            <div style={{ display: 'flex', gap: '8px' }}>
+            <div className="editor-actions">
               <button className="btn btn-secondary btn-sm" onClick={addQuestion}>+ Add Question</button>
               <button className="btn btn-primary" onClick={() => setStep(3)}>Review & Publish →</button>
             </div>
@@ -235,18 +245,18 @@ export default function CreateQuiz() {
                           className="question-card"
                           style={{ ...provided.draggableProps.style, marginBottom: '16px' }}
                         >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '12px' }}>
-                            <span {...provided.dragHandleProps} style={{ cursor: 'grab', color: 'var(--text-muted)', fontSize: '1.2rem' }}>⠿</span>
+                          <div className="editor-question-heading">
+                            <span {...provided.dragHandleProps} className="drag-handle" aria-label={`Move question ${idx + 1}`}>⠿</span>
                             <div className="q-number">Question {idx + 1}</div>
                             <div style={{ marginLeft: 'auto', display: 'flex', gap: '8px', alignItems: 'center' }}>
                               <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>⏱ {q.timeSeconds}s</span>
-                              <button className="btn btn-danger btn-sm" onClick={() => deleteQuestion(q.id)}>🗑️</button>
+                              <button className="btn btn-danger btn-sm" aria-label={`Delete question ${idx + 1}`} onClick={() => deleteQuestion(q.id)}>🗑️</button>
                             </div>
                           </div>
 
                           <textarea
                             className="form-control"
-                            placeholder="Question text…"
+                            aria-label={`Question ${idx + 1}`} placeholder="Question text…"
                             value={q.question}
                             onChange={e => updateQuestion(q.id, 'question', e.target.value)}
                             rows={2}
@@ -260,21 +270,23 @@ export default function CreateQuiz() {
                                 onClick={() => updateQuestion(q.id, 'correctAnswer', i)}
                                 style={{ cursor: 'pointer', flexDirection: 'column', alignItems: 'flex-start', gap: '6px' }}
                               >
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', width: '100%' }}>
+                                <button type="button" className="answer-key" aria-pressed={q.correctAnswer === i}
+                                  aria-label={`Mark ${LETTERS[i]} correct for question ${idx + 1}`}>
                                   <div className="option-label" style={{ background: q.correctAnswer === i ? 'var(--success)' : undefined }}>
                                     {LETTERS[i]}
                                   </div>
                                   <span style={{ fontSize: '0.75rem', color: q.correctAnswer === i ? 'var(--success)' : 'var(--text-muted)' }}>
                                     {q.correctAnswer === i ? '✅ Correct' : 'Click to mark correct'}
                                   </span>
-                                </div>
+                                </button>
                                 <input
                                   className="form-control"
+                                  aria-label={`Question ${idx + 1} option ${LETTERS[i]}`}
                                   placeholder={`Option ${LETTERS[i]}`}
                                   value={opt}
                                   onChange={e => { e.stopPropagation(); updateOption(q.id, i, e.target.value); }}
                                   onClick={e => e.stopPropagation()}
-                                  style={{ background: 'transparent', border: 'none', padding: '0', marginTop: '4px', fontSize: '0.9rem' }}
+                                  style={{ padding: '10px', marginTop: '4px' }}
                                 />
                               </div>
                             ))}
@@ -289,7 +301,7 @@ export default function CreateQuiz() {
             </Droppable>
           </DragDropContext>
 
-          <div style={{ display: 'flex', gap: '12px', marginTop: '8px' }}>
+          <div className="editor-actions">
             <button className="btn btn-secondary" onClick={() => setStep(1)}>← Back</button>
             <button className="btn btn-secondary" onClick={addQuestion}>+ Add Question</button>
             <button className="btn btn-primary" style={{ marginLeft: 'auto' }} onClick={() => setStep(3)}>Review & Publish →</button>
@@ -302,12 +314,12 @@ export default function CreateQuiz() {
         <div style={{ maxWidth: '600px', margin: '0 auto' }}>
           <div className="card" style={{ marginBottom: '24px' }}>
             <div className="section-title">Quiz Summary</div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '20px' }}>
+            <div className="editor-summary">
               {[
                 { label: 'Title',           value: title },
                 { label: 'Questions',        value: questions.length },
                 { label: 'Time / Question',  value: `${timePerQuestion}s` },
-                { label: 'Total Duration',   value: `~${Math.ceil(questions.length * timePerQuestion / 60)} min` },
+                { label: 'Total Duration',   value: `~${Math.ceil(questions.reduce((sum, q) => sum + q.timeSeconds, 0) / 60)} min` },
               ].map(item => (
                 <div key={item.label} className="card" style={{ padding: '14px' }}>
                   <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{item.label}</div>
@@ -322,7 +334,7 @@ export default function CreateQuiz() {
               </p>
             </div>
 
-            <div style={{ display: 'flex', gap: '12px' }}>
+            <div className="editor-actions">
               <button className="btn btn-secondary" onClick={() => setStep(2)}>← Edit Questions</button>
               <button className="btn btn-primary btn-lg" style={{ flex: 1 }} onClick={handlePublish} disabled={publishing}>
                 {publishing ? <><span className="spinner" /> Publishing…</> : '🚀 Publish Quiz'}

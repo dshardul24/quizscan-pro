@@ -3,7 +3,7 @@
 > A modern, real-time collaborative quiz platform empowering teachers to create engaging assessments and students to learn interactively.
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
-![Node.js](https://img.shields.io/badge/Node.js-18%2B-green)
+![Node.js](https://img.shields.io/badge/Node.js-24.12%2B-green)
 ![React](https://img.shields.io/badge/React-18%2B-blue)
 ![Firebase](https://img.shields.io/badge/Firebase-Realtime%20DB-orange)
 
@@ -14,7 +14,7 @@
 ### 👨‍🏫 For Teachers
 - 🎯 **Create Custom Quizzes** - Build quizzes with multiple question types
 - 📊 **Real-time Monitoring** - Track student progress as they take quizzes
-- 🤖 **AI-Powered Question Generation** - Auto-generate questions from documents using Gemini & Groq AI
+- 🤖 **AI-Powered Question Generation** - Auto-generate questions from documents using Groq AI
 - 📈 **Detailed Analytics** - View student performance with insights
 - 💬 **AI Chat Support** - Built-in chatbot to assist students
 - 📝 **Question Bank** - Manage and reuse questions across quizzes
@@ -51,7 +51,7 @@ QuizScan Pro/
 │
 ├── backend/                 # Node.js + Express backend
 │   ├── routes/              # API routes
-│   │   ├── gemini.js        # Gemini AI integration
+│   │   ├── scan.js          # Groq document scanning
 │   │   └── chat.js          # Chat routes
 │   ├── services/            # Business logic
 │   ├── socket/              # WebSocket handlers
@@ -72,14 +72,14 @@ QuizScan Pro/
 ## 🚀 Quick Start
 
 ### Prerequisites
-- **Node.js** 18+ and npm
+- **Node.js** 24.12+ and npm
 - **Git** for version control
 - **Firebase** account (free tier available)
-- **Google Generative AI** API key (free tier available) or **Groq** API key
+- Firebase Admin credentials and a Groq API key for AI features. Follow [deployment setup](DEPLOYMENT_GUIDE.md) before starting the backend.
 
 ### 1️⃣ Clone the Repository
 ```bash
-git clone https://github.com/your-username/quizscan-pro.git
+git clone https://github.com/dshardul24/quizscan-pro.git
 cd quizscan-pro
 ```
 
@@ -87,7 +87,7 @@ cd quizscan-pro
 
 ```bash
 cd backend
-npm install
+npm ci
 ```
 
 Create `.env` file (copy from `.env.example`):
@@ -109,7 +109,7 @@ Backend runs on `http://localhost:5000`
 
 ```bash
 cd frontend
-npm install
+npm ci
 ```
 
 Create `.env.local` file (copy from `.env.example`):
@@ -152,8 +152,7 @@ Frontend runs on `http://localhost:5173`
 | **Express** | Web framework |
 | **Socket.io** | WebSocket server |
 | **Firebase Admin** | Backend integration |
-| **Google Generative AI** | Question generation |
-| **Groq SDK** | Alternative AI integration |
+| **Groq SDK** | Document scanning and chat |
 | **Multer** | File uploads |
 | **pdf-parse** | PDF document parsing |
 
@@ -164,8 +163,7 @@ Frontend runs on `http://localhost:5173`
 | **Firestore** | Document-based NoSQL database |
 
 ### AI Services
-- **Google Generative AI (Gemini)** - Question generation & chat
-- **Groq** - Alternative AI inference
+- **Groq** - Image and PDF questions and teacher chat
 
 ---
 
@@ -179,7 +177,7 @@ Frontend runs on `http://localhost:5173`
 ### 🔑 API Keys Protection
 ```bash
 # ✅ GOOD - Use environment variables
-const apiKey = process.env.GEMINI_API_KEY;
+const apiKey = process.env.GROQ_API_KEY;
 
 # ❌ BAD - Hardcoded keys
 const apiKey = "sk-proj-xxxxx";  // NEVER DO THIS!
@@ -291,7 +289,6 @@ The only requirement is including the original license and copyright notice.
 
 ## 🙏 Acknowledgments
 
-- **Google Generative AI** - For Gemini integration
 - **Groq** - For fast AI inference
 - **Firebase** - For backend infrastructure
 - **React & Vite Communities** - For excellent tools
