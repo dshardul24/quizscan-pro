@@ -1,98 +1,71 @@
-import { useState, useEffect } from 'react';
-import { doc, getDoc, collection, query, where, onSnapshot } from 'firebase/firestore';
-import { db } from '../../firebase/config';
-import { useAuth } from '../../context/AuthContext';
+import { Link, useParams } from 'react-router-dom';
+import { ClipboardCheck, Users, Trophy, ChartColumn, ArrowRight } from 'lucide-react';
 import { useQuizRoom } from '../../context/useQuizRoom';
-import { useParams } from 'react-router-dom';
 import Leaderboard from '../../components/Leaderboard';
+import { TeacherStats, QuizCode, LoadState, Score } from './TeacherUI';
+import useQuizSubmissions from './useQuizSubmissions';
 
 export default function QuizMonitor() {
   const { quizId } = useParams();
-  const { user } = useAuth();
-
-  const [quiz, setQuiz] = useState(null);
-  const [submissions, setSubmissions] = useState([]);
   const leaderboard = useQuizRoom(quizId);
+  const { quiz, submissions, failed } = useQuizSubmissions(quizId);
 
-  useEffect(() => {
-    getDoc(doc(db, 'quizzes', quizId)).then(snap => {
-      if (snap.exists()) setQuiz({ id: snap.id, ...snap.data() });
-    });
-  }, [quizId]);
+  if (!quiz || !submissions || failed) return (
+    <main className="app-page"><LoadState label="the quiz monitor" failed={failed} /></main>
+  );
 
-  useEffect(() => {
-    const q = query(collection(db, 'submissions'), where('quizId', '==', quizId));
-    return onSnapshot(q, snap => {
-      setSubmissions(snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => b.score - a.score));
-    });
-  }, [quizId]);
-
-  if (!quiz) return <div className="app-page"><div className="empty-state"><div className="spinner" /></div></div>;
-
-  const totalPossible = (quiz.questions || []).reduce((s, q) => s + (q.points || 10), 0);
+  const average = submissions.length
+    ? Math.round(submissions.reduce((sum, s) => sum + s.score, 0) / submissions.length) + ' pts'
+    : '—';
 
   return (
-    <div className="app-page">
-      <div className="page-header">
-        <h1>📊 {quiz.title}</h1>
-        <p>Live monitoring · Code: <strong style={{ color: 'var(--accent)', letterSpacing: '0.1em' }}>{quiz.code}</strong> · {submissions.length} submission{submissions.length !== 1 ? 's' : ''}</p>
-      </div>
-
-      <div className="split-layout">
-        {/* Live Leaderboard */}
-        <Leaderboard entries={leaderboard} currentUid={null} />
-
-        {/* Submissions */}
+    <main className="app-page">
+      <header className="page-header with-action">
         <div>
-          <div className="section-title">Submissions ({submissions.length})</div>
+          <span className="teacher-kicker">Quiz monitor</span>
+          <h1>{quiz.title}</h1>
+        </div>
+        <div className="teacher-code-block">Join code <QuizCode code={quiz.code} /></div>
+      </header>
+
+      <TeacherStats items={[
+        { icon: Users, value: leaderboard.length, label: 'Active students' },
+        { icon: ClipboardCheck, value: submissions.length, label: 'Submissions' },
+        { icon: ChartColumn, value: average, label: 'Average score' },
+        { icon: Trophy, value: submissions[0]?.studentName?.split(' ')[0] || '—', label: 'Top student' },
+      ]} />
+
+      <div className="teacher-monitor">
+        <section>
+          <div className="dashboard-heading">
+            <h2 className="section-title">Submissions</h2>
+            <Link className="btn btn-quiet btn-sm" to={`/teacher/results/${quizId}`}>
+              Results <ArrowRight size={16} aria-hidden="true" />
+            </Link>
+          </div>
           {submissions.length === 0 ? (
-            <div className="card">
-              <div className="empty-state" style={{ padding: '32px 0' }}>
-                <div className="empty-icon">⏳</div>
-                <p>Waiting for students to submit…</p>
-              </div>
+            <div className="empty-state">
+              <h3>Waiting for submissions</h3>
+              <p>Scores appear here as students finish.</p>
             </div>
           ) : (
             <div className="table-wrapper">
               <table className="data-table">
-                <thead><tr><th>Student</th><th>Score</th><th>%</th></tr></thead>
+                <thead><tr><th>Student</th><th>Score</th></tr></thead>
                 <tbody>
                   {submissions.map(s => (
                     <tr key={s.id}>
                       <td><strong>{s.studentName}</strong></td>
-                      <td style={{ color: 'var(--accent)', fontWeight: 700 }}>{s.score} / {s.totalPossible}</td>
-                      <td>
-                        <span style={{
-                          color: s.score / s.totalPossible >= 0.7 ? 'var(--success)' : s.score / s.totalPossible >= 0.4 ? 'var(--warning)' : 'var(--danger)',
-                          fontWeight: 700
-                        }}>
-                          {Math.round((s.score / s.totalPossible) * 100)}%
-                        </span>
-                      </td>
+                      <td><Score submission={s} /></td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
-        </div>
+        </section>
+        <Leaderboard entries={leaderboard} currentUid={null} />
       </div>
-
-      {/* Stats */}
-      <div className="stats-grid" style={{ marginTop: '32px' }}>
-        {[
-          { icon: '👥', value: leaderboard.length, label: 'Active Participants' },
-          { icon: '📝', value: submissions.length, label: 'Submissions' },
-          { icon: '⭐', value: submissions.length > 0 ? `${Math.round(submissions.reduce((a, s) => a + s.score, 0) / submissions.length)}` : '—', label: 'Avg Score' },
-          { icon: '🏆', value: submissions[0]?.studentName?.split(' ')[0] || '—', label: 'Top Student' },
-        ].map(s => (
-          <div key={s.label} className="stat-card">
-            <div className="stat-icon">{s.icon}</div>
-            <div className="stat-value">{s.value}</div>
-            <div className="stat-label">{s.label}</div>
-          </div>
-        ))}
-      </div>
-    </div>
+    </main>
   );
 }

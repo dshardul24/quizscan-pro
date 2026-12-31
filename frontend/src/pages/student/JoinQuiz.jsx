@@ -1,64 +1,67 @@
 import { useState } from 'react';
+import { ArrowRight } from 'lucide-react';
 import { api } from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
-import toast from 'react-hot-toast';
+import './student.css';
 
 export default function JoinQuiz() {
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const { user } = useAuth();
   const navigate = useNavigate();
 
   const handleJoin = async (e) => {
     e.preventDefault();
     const trimmed = code.trim().toUpperCase();
-    if (trimmed.length !== 6) return toast.error('Quiz code must be 6 characters.');
+    if (trimmed.length !== 6) return setError('Enter all six characters of the code.');
+    setError('');
     setLoading(true);
     try {
       const quiz = await api(user, 'quizzes/join/' + encodeURIComponent(trimmed));
       navigate(`/student/quiz/${quiz.id}`);
     } catch (err) {
-      toast.error(err.message);
+      setError(err.message);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="app-page" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '80vh' }}>
-      <div style={{ maxWidth: '440px', width: '100%' }}>
-        <div className="auth-logo" style={{ marginBottom: '32px' }}>
-          <div className="logo-icon">🔑</div>
-          <h2 style={{ fontSize: '1.8rem' }}>Join a Quiz</h2>
-          <p>Enter the 6-character code from your teacher</p>
+    <main className="app-page">
+      <form onSubmit={handleJoin} className="student-join student-paper">
+        <div className="page-header">
+          <h1>Join a quiz</h1>
+          <p id="join-help">Enter the six-character code from your teacher.</p>
         </div>
-
-        <form onSubmit={handleJoin} className="card">
-          <div className="form-group" style={{ marginBottom: '24px' }}>
-            <label htmlFor="quiz-code">Quiz Code</label>
-            <input
-              id="quiz-code"
-              className="form-control"
-              type="text"
-              placeholder="A1B2C3"
-              value={code}
-              onChange={e => setCode(e.target.value.toUpperCase())}
-              maxLength={6}
-              style={{
-                fontSize: 'clamp(1.25rem, 7vw, 2rem)', fontWeight: '800', textAlign: 'center',
-                letterSpacing: '0.3em', textTransform: 'uppercase',
-                padding: '20px',
-              }}
-              autoFocus
-              required
-            />
-          </div>
-          <button className="btn btn-primary btn-full btn-lg" type="submit" disabled={loading}>
-            {loading ? <><span className="spinner" /> Looking up quiz…</> : 'Join Quiz →'}
-          </button>
-        </form>
-      </div>
-    </div>
+        <div className="form-group">
+          <label htmlFor="quiz-code">Quiz code</label>
+          <input
+            id="quiz-code"
+            className="form-control"
+            type="text"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            placeholder="A1B2C3"
+            value={code}
+            onChange={e => {
+              setCode(e.target.value.toUpperCase().replace(/\s/g, '').slice(0, 6));
+              setError('');
+            }}
+            aria-invalid={!!error}
+            aria-describedby={error ? 'join-error join-help' : 'join-help'}
+            readOnly={loading}
+            autoFocus
+            required
+          />
+          {error && <p id="join-error" className="student-join-error" role="alert">{error}</p>}
+        </div>
+        <button className="btn btn-primary" type="submit" disabled={loading}>
+          {loading ? 'Finding quiz…' : <>Join quiz <ArrowRight size={18} aria-hidden="true" /></>}
+        </button>
+      </form>
+    </main>
   );
 }

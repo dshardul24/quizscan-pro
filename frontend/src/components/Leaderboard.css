@@ -1,0 +1,93 @@
+.live-board {
+  align-self: start;
+  min-width: 0;
+  border: 1px solid var(--border);
+  background: white;
+  border-radius: 16px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.live-board header,
+.live-board footer,
+.live-board li,
+.live-board-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.live-board header {
+  padding: 20px;
+  border-bottom: 1px solid var(--border);
+}
+.live-board header > svg { color: #a4671d; flex-shrink: 0; }
+.live-board h2 { font: inherit; font-size: 1.04rem; font-weight: 650; letter-spacing: -0.02em; }
+.live-board-status {
+  font-size: .8rem;
+  color: var(--accent);
+  font-weight: 650;
+  gap: 6px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.live-board-status::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #23805c;
+}
+.live-board ol {
+  list-style: none;
+  padding: 8px;
+  max-height: min(33rem, 58vh);
+  overflow-y: auto;
+}
+.live-board li {
+  padding: 12px;
+  border-radius: 9px;
+  font-size: .9rem;
+}
+.live-board li.is-me {
+  background: #e9f5ed;
+  color: #12553f;
+}
+.live-board-rank {
+  width: 1.25em;
+  flex-shrink: 0;
+  font-size: .8rem;
+  color: var(--text-secondary);
+  text-align: center;
+}
+.live-board-avatar {
+  background: #f4e7d9;
+  color: #864618;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  flex-shrink: 0;
+  font-size: .76rem;
+  font-weight: 700;
+}
+.live-board li:nth-child(even) .live-board-avatar { background: #e4edf5; color: #385472; }
+.live-board li.is-me .live-board-avatar { color: #fff; background: var(--accent); }
+.live-board-name { font-weight: 600; }
+.live-board-score { margin-left: auto; font-weight: 700; white-space: nowrap; }
+.live-board small { font-weight: 500; font-size: .82rem; color: var(--text-secondary); }
+.live-board footer {
+  padding: 14px 20px;
+  gap: 8px;
+  font-size: .82rem;
+  color: var(--text-secondary);
+  border-top: 1px solid var(--border);
+}
+.live-board-empty {
+  padding: 28px 20px;
+  font-size: .9rem;
+  color: var(--text-secondary);
+}
+@media (max-width: 25rem) {
+  .live-board header { padding: 16px; }
+  .live-board li { gap: 7px; padding: 10px 6px; }
+}

@@ -1,129 +1,98 @@
-import { useState, useEffect } from 'react';
-import { doc, getDoc, collection, query, where, onSnapshot, updateDoc, addDoc, serverTimestamp } from 'firebase/firestore';
-import { db } from '../../firebase/config';
-import { useAuth } from '../../context/AuthContext';
+import { useState } from 'react';
+import { doc, collection, updateDoc, addDoc, serverTimestamp } from 'firebase/firestore';
 import { useParams } from 'react-router-dom';
+import { MessageSquare, Pencil, Send } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { db } from '../../firebase/config';
+import { LoadState, Score } from './TeacherUI';
+import useQuizSubmissions from './useQuizSubmissions';
 
 export default function StudentResults() {
   const { quizId } = useParams();
-  const { user } = useAuth();
-
-  const [quiz, setQuiz] = useState(null);
-  const [submissions, setSubmissions] = useState([]);
-  const [feedbacks, setFeedbacks] = useState({});
-  const [editing, setEditing] = useState(null); // submissionId being edited
+  const { quiz, submissions, failed } = useQuizSubmissions(quizId);
+  const [editing, setEditing] = useState(null);
   const [fbText, setFbText] = useState('');
+  const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    getDoc(doc(db, 'quizzes', quizId)).then(s => s.exists() && setQuiz({ id: s.id, ...s.data() }));
-  }, [quizId]);
-
-  useEffect(() => {
-    const q = query(collection(db, 'submissions'), where('quizId', '==', quizId));
-    return onSnapshot(q, snap => {
-      const subs = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => b.score - a.score);
-      setSubmissions(subs);
-      const fb = {};
-      subs.forEach(s => { if (s.feedback) fb[s.id] = s.feedback; });
-      setFeedbacks(fb);
-    });
-  }, [quizId]);
-
-  const submitFeedback = async (sub) => {
-    if (!fbText.trim()) return;
-    await updateDoc(doc(db, 'submissions', sub.id), {
-      feedback: fbText,
-      feedbackAt: serverTimestamp(),
-    });
-
-    // Notify student via Firestore notification
-    await addDoc(collection(db, 'notifications'), {
-      userId: sub.studentUid,
-      quizId,
-      message: `💬 Your teacher left feedback on "${quiz?.title}"`,
-      type: 'feedback',
-      read: false,
-      createdAt: serverTimestamp(),
-    });
-
-    toast.success('Feedback sent!');
-    setEditing(null);
-    setFbText('');
+  const submitFeedback = async (event, sub) => {
+    event.preventDefault();
+    if (!fbText.trim() || saving) return;
+    setSaving(true);
+    try {
+      await updateDoc(doc(db, 'submissions', sub.id), {
+        feedback: fbText,
+        feedbackAt: serverTimestamp(),
+      });
+      await addDoc(collection(db, 'notifications'), {
+        userId: sub.studentUid,
+        quizId,
+        message: `Your teacher left feedback on "${quiz.title}"`,
+        type: 'feedback',
+        read: false,
+        createdAt: serverTimestamp(),
+      });
+      toast.success('Feedback sent');
+      setEditing(null);
+      setFbText('');
+    } catch {
+      toast.error('Could not send feedback. Please retry.');
+    } finally {
+      setSaving(false);
+    }
   };
 
-  if (!quiz) return <div className="app-page"><div className="empty-state"><div className="spinner" /></div></div>;
+  if (!quiz || !submissions || failed) return (
+    <main className="app-page"><LoadState label="quiz results" failed={failed} /></main>
+  );
 
   return (
-    <div className="app-page">
-      <div className="page-header">
-        <h1>📋 {quiz.title} — Results</h1>
-        <p>{submissions.length} student{submissions.length !== 1 ? 's' : ''} submitted</p>
-      </div>
-
-      {submissions.length === 0 ? (
-        <div className="empty-state">
-          <div className="empty-icon">📭</div>
-          <h3>No submissions yet</h3>
-        </div>
+    <main className="app-page teacher-narrow">
+      <header className="page-header">
+        <span className="teacher-kicker">Student results</span>
+        <h1>{quiz.title}</h1>
+        <p>{submissions.length} {submissions.length === 1 ? 'submission' : 'submissions'}</p>
+      </header>
+      {!submissions.length ? (
+        <div className="empty-state"><h3>No submissions yet</h3></div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          {submissions.map((sub, idx) => (
-            <div key={sub.id} className="card">
-              <div className="result-heading" style={{ marginBottom: '12px' }}>
-                <div style={{
-                  width: '40px', height: '40px', borderRadius: '50%',
-                  background: 'linear-gradient(135deg, var(--accent), var(--accent-2))',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  fontWeight: '700', fontSize: '1rem', flexShrink: 0,
-                }}>
-                  {idx < 3 ? ['🥇','🥈','🥉'][idx] : `#${idx+1}`}
+        <ol className="teacher-results">
+          {submissions.map((sub, index) => (
+            <li key={sub.id}>
+              <div className="teacher-result-heading">
+                <span className="teacher-rank">{index + 1}</span>
+                <div>
+                  <h2>{sub.studentName}</h2>
+                  {sub.submittedAt?.toDate && <small>{sub.submittedAt.toDate().toLocaleString()}</small>}
                 </div>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontWeight: '700', fontSize: '1rem' }}>{sub.studentName}</div>
-                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                    Submitted {sub.submittedAt?.toDate ? sub.submittedAt.toDate().toLocaleString() : ''}
-                  </div>
-                </div>
-                <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: '1.5rem', fontWeight: '800', color: 'var(--accent)' }}>
-                    {sub.score}<span style={{ fontSize: '1rem', color: 'var(--text-muted)', fontWeight: 400 }}>/{sub.totalPossible}</span>
-                  </div>
-                  <div style={{ fontSize: '0.85rem', fontWeight: '600',
-                    color: sub.score / sub.totalPossible >= 0.7 ? 'var(--success)' : sub.score / sub.totalPossible >= 0.4 ? 'var(--warning)' : 'var(--danger)'
-                  }}>
-                    {Math.round((sub.score / sub.totalPossible) * 100)}%
-                  </div>
-                </div>
+                <Score submission={sub} />
               </div>
-
-              {/* Feedback Section */}
               {editing === sub.id ? (
-                <div style={{ marginTop: '8px' }}>
-                  <textarea className="form-control" rows={3} aria-label={`Feedback for ${sub.studentName}`} placeholder="Write feedback for this student…"
-                    value={fbText} onChange={e => setFbText(e.target.value)} style={{ marginBottom: '10px', resize: 'vertical' }} />
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <button className="btn btn-primary btn-sm" onClick={() => submitFeedback(sub)}>Send Feedback</button>
-                    <button className="btn btn-secondary btn-sm" onClick={() => { setEditing(null); setFbText(''); }}>Cancel</button>
+                <form onSubmit={event => submitFeedback(event, sub)}>
+                  <textarea className="form-control" rows={3} aria-label={`Feedback for ${sub.studentName}`}
+                    placeholder="Write feedback for this student" value={fbText}
+                    onChange={e => setFbText(e.target.value)} autoFocus required disabled={saving} />
+                  <div className="teacher-actions">
+                    <button type="submit" className="btn btn-primary btn-sm" disabled={saving || !fbText.trim()}>
+                      <Send size={16} aria-hidden="true" /> {saving ? 'Sending…' : 'Send feedback'}
+                    </button>
+                    <button type="button" className="btn btn-quiet btn-sm" disabled={saving} onClick={() => setEditing(null)}>Cancel</button>
                   </div>
-                </div>
+                </form>
               ) : (
-                <div className="feedback-row">
-                  {sub.feedback && (
-                    <div style={{ flex: 1, background: 'rgba(139,92,246,0.08)', borderRadius: 'var(--radius-sm)', padding: '10px 14px', fontSize: '0.875rem', border: '1px solid rgba(139,92,246,0.2)' }}>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>Teacher Feedback</span>
-                      {sub.feedback}
-                    </div>
-                  )}
-                  <button className="btn btn-secondary btn-sm" onClick={() => { setEditing(sub.id); setFbText(sub.feedback || ''); }}>
-                    {sub.feedback ? '✏️ Edit Feedback' : '💬 Add Feedback'}
+                <div className="teacher-feedback">
+                  {sub.feedback && <p>{sub.feedback}</p>}
+                  <button className="btn btn-quiet btn-sm" disabled={saving}
+                    onClick={() => { setEditing(sub.id); setFbText(sub.feedback || ''); }}>
+                    {sub.feedback
+                      ? <><Pencil size={15} aria-hidden="true" /> Edit feedback</>
+                      : <><MessageSquare size={15} aria-hidden="true" /> Add feedback</>}
                   </button>
                 </div>
               )}
-            </div>
+            </li>
           ))}
-        </div>
+        </ol>
       )}
-    </div>
+    </main>
   );
 }

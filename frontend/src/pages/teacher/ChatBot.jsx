@@ -1,113 +1,88 @@
 import { useState, useRef, useEffect } from 'react';
+import { ArrowUp, BookOpen, Lightbulb, ListChecks } from 'lucide-react';
 import { api } from '../../api';
 import { useAuth } from '../../context/AuthContext';
-import toast from 'react-hot-toast';
+import './teacher.css';
+
+const ideas = [
+  { icon: ListChecks, title: 'Draft questions', prompt: 'Write five multiple-choice questions about the water cycle for a grade 6 class.' },
+  { icon: Lightbulb, title: 'Explain a concept', prompt: 'Explain photosynthesis using a simple analogy for a middle school class.' },
+  { icon: BookOpen, title: 'Plan a lesson', prompt: 'Plan a 30-minute lesson on fractions with a short practice exercise.' },
+];
 
 export default function ChatBot() {
   const { user } = useAuth();
-  const [messages, setMessages] = useState([
-    { role: 'bot', text: '👋 Hi! I\'m your Groq AI assistant. Send me a message to test if the API is working.' },
-  ]);
+  const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
-  const endRef = useRef(null);
+  const chatRef = useRef(null);
+  const fieldRef = useRef(null);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+    const chat = chatRef.current;
+    if (chat) chat.scrollTop = chat.scrollHeight;
+  }, [messages, loading]);
 
   const sendMessage = async (e) => {
     e.preventDefault();
     if (!input.trim() || loading) return;
-
     const userMsg = input.trim();
     setInput('');
     setMessages(m => [...m, { role: 'user', text: userMsg }]);
     setLoading(true);
-
     try {
       const data = await api(user, 'chat', { message: userMsg });
       setMessages(m => [...m, { role: 'bot', text: data.reply }]);
     } catch (err) {
-      setMessages(m => [...m, { role: 'error', text: `❌ Error: ${err.message}` }]);
-      toast.error(`Groq API error: ${err.message}`);
+      setMessages(m => [...m, { role: 'error', text: err.message }]);
+      setInput(value => value || userMsg);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="app-page">
-      <div className="page-header">
-        <h1>🤖 Groq AI Chat</h1>
-        <p>Test the Groq API connection by sending text messages</p>
-      </div>
-
-      <div className="chat-layout">
-        {/* Messages */}
-        <div className="card" style={{
-          flex: 1, overflowY: 'auto', padding: '20px',
-          display: 'flex', flexDirection: 'column', gap: '14px',
-          marginBottom: '16px',
-        }}>
-          {messages.map((msg, i) => (
-            <div key={i} style={{
-              display: 'flex',
-              justifyContent: msg.role === 'user' ? 'flex-end' : 'flex-start',
-            }}>
-              <div style={{
-                maxWidth: '80%',
-                padding: '12px 16px',
-                borderRadius: msg.role === 'user' ? '16px 16px 4px 16px' : '16px 16px 16px 4px',
-                background: msg.role === 'user'
-                  ? 'linear-gradient(135deg, var(--accent-fill), var(--accent-2))'
-                  : msg.role === 'error'
-                    ? 'rgba(244,63,94,0.15)'
-                    : 'rgba(255,255,255,0.06)',
-                border: msg.role === 'error'
-                  ? '1px solid rgba(244,63,94,0.3)'
-                  : msg.role === 'bot'
-                    ? '1px solid var(--border)'
-                    : 'none',
-                color: msg.role === 'user' ? '#fff' : msg.role === 'error' ? 'var(--danger)' : 'var(--text-primary)',
-                fontSize: '0.9rem',
-                lineHeight: '1.6',
-                wordBreak: 'break-word',
-                whiteSpace: 'pre-wrap',
-              }}>
-                {msg.role === 'bot' && <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>Groq</span>}
-                {msg.text}
-              </div>
-            </div>
-          ))}
-
-          {loading && (
-            <div style={{ display: 'flex', gap: '4px', padding: '12px 16px' }}>
-              <span className="spinner" style={{ width: '16px', height: '16px' }} />
-              <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Thinking…</span>
+    <main className="app-page teacher-narrow">
+      <header className="page-header">
+        <h1>Teaching assistant</h1>
+        <p>Draft quiz questions, explain a topic or plan a lesson.</p>
+      </header>
+      <div className="teacher-chat">
+        <div className="teacher-log" role="log" aria-label="Chat history" ref={chatRef}>
+          {!messages.length && (
+            <div className="teacher-prompts">
+              <h2>Try a starting point</h2>
+              {ideas.map(({ title, icon: Icon, prompt }) => (
+                <button type="button" key={title} onClick={() => { setInput(prompt); fieldRef.current.focus(); }}>
+                  <Icon size={18} aria-hidden="true" />{title}
+                </button>
+              ))}
             </div>
           )}
-
-          <div ref={endRef} />
+          {messages.map((msg, i) => (
+            <div className={`teacher-msg teacher-msg-${msg.role}`} key={i}>
+              <strong>{msg.role === 'user' ? 'You' : msg.role === 'bot' ? 'Teaching assistant' : 'Couldn’t send message'}</strong>
+              <p>{msg.text}</p>
+            </div>
+          ))}
+          {loading && <span role="status">Preparing your answer…</span>}
         </div>
-
-        {/* Input */}
-        <form onSubmit={sendMessage} style={{ display: 'flex', gap: '10px' }}>
-          <input
-            className="form-control"
-            aria-label="Message"
-            value={input}
+        <form onSubmit={sendMessage}>
+          <textarea ref={fieldRef} rows={2} className="form-control" aria-label="Ask the teaching assistant"
+            value={input} placeholder="What are you teaching?"
             onChange={e => setInput(e.target.value)}
-            placeholder="Type a message to test Groq…"
-            autoFocus
-            disabled={loading}
-            style={{ flex: 1 }}
-          />
-          <button className="btn btn-primary" type="submit" disabled={loading || !input.trim()}>
-            {loading ? <span className="spinner" /> : 'Send'}
+            onKeyDown={e => {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                e.currentTarget.form.requestSubmit();
+              }
+            }} />
+          <button className="btn btn-primary" type="submit" aria-label="Send message" disabled={loading || !input.trim()}>
+            <ArrowUp size={21} aria-hidden="true" />
           </button>
         </form>
       </div>
-    </div>
+      <p className="teacher-note">Messages go to Groq. Leave out student details and check answers before sharing.</p>
+    </main>
   );
 }
