@@ -23,7 +23,6 @@ const checkRateLimit = (req, res, next) => {
   rateLimitMap.set(ip, timestamps);
 
   if (timestamps.length >= RATE_LIMIT) {
-    console.warn(`⚠️ Rate limit hit for ${ip} — ${timestamps.length} requests in last minute`);
     return res.status(429).json({
       error: `⏳ Rate limited: max ${RATE_LIMIT} Groq API calls per minute. Please wait.`,
       isQuota: true,
@@ -45,9 +44,6 @@ const upload = multer({
 });
 
 router.post('/scan', checkRateLimit, upload.single('document'), async (req, res) => {
-  console.log('📄 API CALLED: /api/scan');
-  console.log(`   File: ${req.file?.originalname}, Size: ${req.file?.size} bytes, Questions: ${req.body?.questionCount}`);
-
   if (!req.file) return res.status(400).json({ error: 'No file uploaded.' });
 
   const questionCount = Number(req.body?.questionCount ?? 10);
@@ -57,12 +53,10 @@ router.post('/scan', checkRateLimit, upload.single('document'), async (req, res)
   try {
     if (!Number.isInteger(questionCount) || questionCount < 1 || questionCount > 50) return res.status(400).json({ error: 'Choose between 1 and 50 questions.' });
     const questions = await scanDocument(filePath, mimeType, questionCount);
-    console.log(`   ✅ Generated ${questions.length} questions successfully`);
     res.json({ questions });
   } catch (err) {
-    console.error('   ❌ Groq scan error:', err.message);
     const status = [422, 429, 503].includes(err.status) ? err.status : 502;
-    res.status(status).json({ error: [422, 503].includes(status) ? err.message : 'Generation failed. Please retry or choose a shorter document.' });
+    res.status(status).json({ error: err.publicMessage || 'Generation failed. Please retry or choose a shorter document.' });
   } finally {
     fs.unlink(filePath, () => {});
   }

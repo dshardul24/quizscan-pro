@@ -1,9 +1,7 @@
 const express = require('express');
-const getGroq = require('../config/groq');
+const { getGroq, modelOptions } = require('../config/groq');
 
 const router = express.Router();
-
-const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 // ── Simple rate limiter (max 5 requests per minute per IP) ──
 const chatRateLimitMap = new Map();
@@ -22,7 +20,6 @@ const checkChatRateLimit = (req, res, next) => {
   chatRateLimitMap.set(ip, timestamps);
 
   if (timestamps.length >= CHAT_RATE_LIMIT) {
-    console.warn(`⚠️ Chat rate limit hit for ${ip}`);
     return res.status(429).json({
       error: `⏳ Rate limited: max ${CHAT_RATE_LIMIT} chat messages per minute.`,
       isQuota: true,
@@ -34,38 +31,25 @@ const checkChatRateLimit = (req, res, next) => {
 };
 
 router.post('/chat', checkChatRateLimit, async (req, res) => {
-  const { message } = req.body;
+  const { message } = req.body || {};
   if (typeof message !== 'string' || !message.trim()) return res.status(400).json({ error: 'Message is required.' });
-
-
-
   try {
     const completion = await getGroq().chat.completions.create({
-      messages: [
-        {
-          role: 'user',
-          content: message,
-        },
-      ],
-      model: process.env.GROQ_TEXT_MODEL || 'llama-3.3-70b-versatile',
+      messages: [{ role: 'user', content: message }],
+      ...modelOptions(),
     });
 
     const text = completion.choices[0]?.message?.content || '';
-    console.log(`   ✅ Chat response received (${text.length} chars)`);
     return res.json({ reply: text });
   } catch (err) {
-    console.error(`   ❌ Chat error:`, err.message);
-
-    const is429 = err.message?.includes('429') || err.message?.includes('quota');
-
-    if (is429) {
+    if (err.status === 429) {
       return res.status(429).json({
         error: '⏳ Groq API rate limit reached. Please wait a moment before trying again.',
         isQuota: true,
       });
     }
 
-    return res.status(err.status === 503 ? 503 : 502).json({ error: err.status === 503 ? err.message : 'Chat temporarily unavailable.' });
+    return res.status(err.status === 503 ? 503 : 502).json({ error: 'Chat temporarily unavailable.' });
   }
 });
 

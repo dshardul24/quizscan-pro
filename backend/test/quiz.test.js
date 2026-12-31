@@ -4,10 +4,29 @@ const { grade, saveAttempt } = require('../routes/quizzes');
 const { scanDocument, validateQuestions } = require('../services/scanService');
 const { EventEmitter } = require('node:events');
 const handlers = require('../socket/socketHandlers');
+const { modelOptions } = require('../config/groq');
 
 const question = { question: 'Select B', options: ['A','B','C','D'], correctAnswer: 1 };
 const quiz = { title: 'Quiz', status: 'active', questions: [question], teacherUid: 'teacher' };
 const student = { uid: 'student', name: 'Sam' };
+
+test('chat and scanning use the configured Groq models independently', t => {
+  const { GROQ_TEXT_MODEL, GROQ_VISION_MODEL } = process.env;
+  t.after(() => {
+    for (const [key, value] of Object.entries({ GROQ_TEXT_MODEL, GROQ_VISION_MODEL })) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  delete process.env.GROQ_TEXT_MODEL;
+  delete process.env.GROQ_VISION_MODEL;
+  assert.equal(modelOptions().model, 'qwen/qwen3.8-27b');
+  assert.deepEqual(modelOptions(true), modelOptions());
+  process.env.GROQ_TEXT_MODEL = 'custom-text';
+  process.env.GROQ_VISION_MODEL = 'custom-vision';
+  assert.deepEqual(modelOptions(), { model: 'custom-text' });
+  assert.deepEqual(modelOptions(true), { model: 'custom-vision' });
+});
 
 test('grade preserves skips, recognizes the final choice and rejects invalid options', () => {
   assert.deepEqual(grade([question, question], [null, 1]), { score: 10, totalPossible: 20, correctAnswers: [1,1] });
