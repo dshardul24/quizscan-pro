@@ -5,12 +5,11 @@ import { useNavigate } from 'react-router-dom';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { useAuth } from '../../context/AuthContext';
-import { useSocket } from '../../context/SocketContext';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import { api } from '../../api';
 import toast from 'react-hot-toast';
 
-const genCode = () => Math.random().toString(36).substring(2, 8).toUpperCase();
+const genCode = () => Array.from(crypto.getRandomValues(new Uint32Array(6)), n => (n % 36).toString(36)).join('').toUpperCase();
 const LETTERS = ['A', 'B', 'C', 'D'];
 
 const emptyQuestion = (timeSeconds) => ({
@@ -23,7 +22,6 @@ const emptyQuestion = (timeSeconds) => ({
 
 export default function CreateQuiz() {
   const { user, profile } = useAuth();
-  const { socket } = useSocket();
   const navigate = useNavigate();
 
   const [manual, setManual] = useState(false);
@@ -134,7 +132,7 @@ export default function CreateQuiz() {
     setPublishing(true);
     const code = genCode();
     try {
-      const docRef = await addDoc(collection(db, 'quizzes'), {
+      await addDoc(collection(db, 'quizzes'), {
         title,
         code,
         teacherUid: user.uid,
@@ -145,7 +143,6 @@ export default function CreateQuiz() {
         createdAt: serverTimestamp(),
       });
 
-      socket?.emit('new-quiz-published', { quizId: docRef.id });
       toast.success('Quiz published');
       navigate(`/teacher/quizzes`);
     } catch (err) {

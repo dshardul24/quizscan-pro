@@ -17,12 +17,27 @@ module.exports = function socketHandlers(io, authenticate = identify, getDb = da
     const entries = [...room.players.values()]
       .sort((a, b) => b.score - a.score)
       .map(({ uid, name, score }, index) => ({ uid, name, score, rank: index + 1 }));
-    io.to('quiz:' + quizId).emit('leaderboard-update', { quizId, entries });
+    for (const member of room.members.values()) {
+      const viewer = member.data.user;
+      const visible = viewer.role === 'teacher' ? entries : entries.map(entry =>
+        entry.uid === viewer.uid ? entry : { ...entry, uid: 'peer:' + entry.rank, name: 'Student ' + entry.rank });
+      member.emit('leaderboard-update', { quizId, entries: visible });
+    }
   }
 
   io.on('connection', socket => {
     const { uid, name, role } = socket.data.user;
-    if (role === 'student') socket.join('students');
+    const expires = setTimeout(() => socket.disconnect(true), Math.max(0, socket.data.user.exp * 1000 - Date.now()));
+    expires.unref();
+    socket.once('disconnect', () => clearTimeout(expires));
+    if (role === 'teacher') {
+      const revoke = () => socket.disconnect(true);
+      const stop = getDb().collection('teacherApprovals').doc(uid).onSnapshot(snapshot => {
+        if (snapshot.data()?.approved !== true) revoke();
+      }, revoke);
+      socket.once('disconnect', stop);
+    }
+    let joins = 0, since = Date.now();
     let current, generation = 0;
 
     function leave() {
@@ -44,11 +59,15 @@ module.exports = function socketHandlers(io, authenticate = identify, getDb = da
       } else broadcast(id);
     }
 
-    socket.on('join-quiz-room', async ({ quizId } = {}) => {
+    socket.on('join-quiz-room', async payload => {
+      const quizId = payload?.quizId;
+      if (Date.now() - since >= 60000) { since = Date.now(); joins = 0; }
+      if (++joins > 20) return socket.disconnect(true);
       if (typeof quizId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(quizId)) return;
       leave();
       const ticket = generation;
       try {
+        if (role === 'student' && !(await getDb().collection('quizzes/' + quizId + '/participants').doc(uid).get()).exists) return;
         const ref = getDb().collection('quizzes').doc(quizId);
         const quiz = (await ref.get()).data();
         if (ticket !== generation || !socket.connected) return;
@@ -62,11 +81,11 @@ module.exports = function socketHandlers(io, authenticate = identify, getDb = da
           const unsubscribe = ref.onSnapshot(s => {
             if (s.data()?.status !== 'active') close();
           }, close);
-          rooms.set(quizId, { members: new Set(), players: new Map(), unsubscribe });
+          rooms.set(quizId, { members: new Map(), players: new Map(), unsubscribe });
         }
         const room = rooms.get(quizId);
         socket.join('quiz:' + quizId);
-        room.members.add(socket.id);
+        room.members.set(socket.id, socket);
         if (role === 'student') {
           const player = room.players.get(uid) || { uid, name, score: 0, sockets: new Set() };
           player.sockets.add(socket.id);
@@ -80,16 +99,6 @@ module.exports = function socketHandlers(io, authenticate = identify, getDb = da
     socket.on('leave-quiz-room', () => leave());
     socket.on('disconnect', leave);
 
-    if (role === 'teacher') {
-      socket.on('new-quiz-published', async ({ quizId }) => {
-        try {
-          const quiz = (await getDb().collection('quizzes').doc(quizId).get()).data();
-          if (quiz?.teacherUid === uid && quiz.status === 'active') {
-            io.to('students').emit('new-quiz-notification', { quizTitle: quiz.title, teacherName: name });
-          }
-        } catch { /* The quiz remains available by code. */ }
-      });
-    }
   });
 
   return {

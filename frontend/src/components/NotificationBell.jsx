@@ -1,8 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
-import { collection, query, where, orderBy, limit, onSnapshot, doc, updateDoc, writeBatch } from 'firebase/firestore';
+import { collection, query, where, orderBy, limit, onSnapshot, doc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase/config';
 import { useAuth } from '../context/AuthContext';
-import { useSocket } from '../context/SocketContext';
 import { Bell } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -17,8 +16,7 @@ const timeAgo = (ts) => {
 };
 
 export default function NotificationBell() {
-  const { user, profile } = useAuth();
-  const { socket } = useSocket();
+  const { user } = useAuth();
   const [notifs, setNotifs] = useState([]);
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
@@ -45,20 +43,6 @@ export default function NotificationBell() {
     });
     return unsub;
   }, [user]);
-
-  // Socket.io global notifications
-  useEffect(() => {
-    if (!socket || !profile) return;
-
-    if (profile.role === 'student') {
-      socket.on('new-quiz-notification', ({ quizTitle, teacherName }) => {
-        toast(`New quiz “${quizTitle}” by ${teacherName}`, { icon: <Bell size={18} /> });
-      });
-    }
-    return () => {
-      socket.off('new-quiz-notification');
-    };
-  }, [socket, profile, user]);
 
   // Close on outside click
   useEffect(() => {

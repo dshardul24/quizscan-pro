@@ -3,12 +3,10 @@ import { collection, query, where, onSnapshot, doc, updateDoc } from 'firebase/f
 import { db } from '../../firebase/config';
 import { useAuth } from '../../context/AuthContext';
 import { CreateLink, LoadState, QuizList } from './TeacherUI';
-import { useSocket } from '../../context/SocketContext';
 import toast from 'react-hot-toast';
 
 export default function MyQuizzes() {
   const { user } = useAuth();
-  const { socket } = useSocket();
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   const [quizzes, setQuizzes] = useState(null);
@@ -27,7 +25,6 @@ export default function MyQuizzes() {
     setPending(true);
     try {
       await updateDoc(doc(db, 'quizzes', quizId), { status });
-      if (status === 'active') socket?.emit('new-quiz-published', { quizId });
       toast.success(status === 'active' ? 'Quiz activated!' : 'Quiz closed!');
     } catch {
       toast.error('Could not update the quiz. Please retry.');

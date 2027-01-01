@@ -2,27 +2,47 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
+    function teacher() {
+      return signedIn()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'teacher'
+        && get(/databases/$(database)/documents/teacherApprovals/$(request.auth.uid)).data.approved == true;
+    }
+    match /teacherApprovals/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+    }
     function ownsQuiz(id) {
-      return signedIn() && get(/databases/$(database)/documents/quizzes/$(id)).data.teacherUid == request.auth.uid;
+      return teacher() && get(/databases/$(database)/documents/quizzes/$(id)).data.teacherUid == request.auth.uid;
     }
 
     match /users/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
       allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'role', 'email', 'createdAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 128
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.createdAt == request.time
         && request.resource.data.role in ['student', 'teacher'];
-      allow update: if signedIn() && request.auth.uid == uid
-        && request.resource.data.role == resource.data.role;
       match /activity/{actId} {
-        allow read, create: if signedIn() && request.auth.uid == uid;
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['event','timestamp'])
+          && request.resource.data.event in ['account_created','login','logout','password_changed']
+          && request.resource.data.timestamp == request.time;
       }
     }
 
     // The student API returns questions without answer keys.
     match /quizzes/{quizId} {
-      allow read: if signedIn() && resource.data.teacherUid == request.auth.uid;
-      allow create: if signedIn() && request.resource.data.teacherUid == request.auth.uid
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'teacher';
-      allow update: if signedIn() && resource.data.teacherUid == request.auth.uid
+      allow read: if teacher() && resource.data.teacherUid == request.auth.uid;
+      allow create: if teacher() && request.resource.data.teacherUid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['teacherUid','teacherName','questions','title','code','createdAt','timePerQuestion','status'])
+        && request.resource.data.createdAt == request.time && request.resource.data.status == 'active'
+        && request.resource.data.code.matches('^[A-Z0-9]{6}')
+        && request.resource.data.title is string && request.resource.data.title.size() <= 200
+        && request.resource.data.teacherName is string && request.resource.data.teacherName.size() <= 128
+        && request.resource.data.questions is list && request.resource.data.questions.size() > 0
+        && request.resource.data.questions.size() <= 100;
+      allow update: if teacher() && resource.data.teacherUid == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
         && request.resource.data.status in ['active', 'closed'];
     }
@@ -31,15 +51,24 @@ service cloud.firestore {
     match /submissions/{id} {
       allow read: if signedIn() && (resource.data.studentUid == request.auth.uid || ownsQuiz(resource.data.quizId));
       allow update: if ownsQuiz(resource.data.quizId)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['feedback', 'feedbackAt']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['feedback', 'feedbackAt'])
+        && request.resource.data.feedback is string && request.resource.data.feedback.size() <= 4000
+        && request.resource.data.feedbackAt == request.time;
     }
 
     match /notifications/{id} {
       allow read: if signedIn() && resource.data.userId == request.auth.uid;
       allow create: if ownsQuiz(request.resource.data.quizId)
+        && request.resource.data.keys().hasOnly(['submissionId','quizId','userId','message','type','read','createdAt'])
+        && request.resource.data.submissionId.matches('^[a-zA-Z0-9_-]{1,128}')
+        && getAfter(/databases/$(database)/documents/submissions/$(request.resource.data.submissionId)).data.quizId == request.resource.data.quizId
+        && getAfter(/databases/$(database)/documents/submissions/$(request.resource.data.submissionId)).data.studentUid == request.resource.data.userId
+        && getAfter(/databases/$(database)/documents/submissions/$(request.resource.data.submissionId)).data.feedbackAt == request.time
+        && request.resource.data.message is string && request.resource.data.message.size() <= 300
+        && request.resource.data.read == false && request.resource.data.createdAt == request.time
         && request.resource.data.type == 'feedback';
       allow update: if signedIn() && resource.data.userId == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']) && request.resource.data.read == true;
     }
   }
 }

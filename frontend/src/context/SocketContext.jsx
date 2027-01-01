@@ -11,9 +11,12 @@ export const SocketProvider = ({ children }) => {
   const [socket, setSocket] = useState(null);
 
   useEffect(() => {
-    if (user) {
+    if (user && backend) {
       const s = io(backend, {
         auth: cb => user.getIdToken().then(token => cb({ token })).catch(() => cb({})),
+      });
+      s.on('disconnect', reason => {
+        if (reason === 'io server disconnect' && socketRef.current === s) s.connect();
       });
       socketRef.current = s;
       setSocket(s);

@@ -21,6 +21,14 @@ function validateQuestions(text, count) {
 
 async function scanDocument(filePath, mimeType, count, client = getGroq()) {
   const buffer = await fs.readFile(filePath);
+  const signature = buffer.subarray(0, 12).toString('hex');
+  const formats = {
+    'application/pdf': /^255044462d/,
+    'image/jpeg': /^ffd8ff/,
+    'image/png': /^89504e470d0a1a0a/,
+    'image/webp': /^52494646.{8}57454250/,
+  };
+  if (!formats[mimeType]?.test(signature)) throw invalid('The file contents do not match its format.');
   const instruction = 'Create exactly ' + count + ' multiple choice questions covering the supplied study material. ' +
     'Return only a JSON array of objects with question (string), options (four strings) and suggestedAnswer (integer index 0-3).';
   let content;

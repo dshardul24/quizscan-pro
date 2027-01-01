@@ -19,7 +19,7 @@ export default function JoinQuiz() {
     setError('');
     setLoading(true);
     try {
-      const quiz = await api(user, 'quizzes/join/' + encodeURIComponent(trimmed));
+      const quiz = await api(user, 'quizzes/join', { code: trimmed });
       navigate(`/student/quiz/${quiz.id}`);
     } catch (err) {
       setError(err.message);

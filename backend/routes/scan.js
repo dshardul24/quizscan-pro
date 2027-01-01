@@ -6,36 +6,14 @@ const { scanDocument } = require('../services/scanService');
 
 const router = express.Router();
 
-// ── Simple rate limiter (max 5 requests per minute per IP) ──
-const rateLimitMap = new Map();
-const RATE_LIMIT = 5;
-const RATE_WINDOW_MS = 60 * 1000; // 1 minute
-
-const checkRateLimit = (req, res, next) => {
-  const ip = req.ip || req.connection.remoteAddress;
-  const now = Date.now();
-
-  if (!rateLimitMap.has(ip)) {
-    rateLimitMap.set(ip, []);
-  }
-
-  const timestamps = rateLimitMap.get(ip).filter(t => now - t < RATE_WINDOW_MS);
-  rateLimitMap.set(ip, timestamps);
-
-  if (timestamps.length >= RATE_LIMIT) {
-    return res.status(429).json({
-      error: `⏳ Rate limited: max ${RATE_LIMIT} Groq API calls per minute. Please wait.`,
-      isQuota: true,
-    });
-  }
-
-  timestamps.push(now);
-  next();
-};
+const checkRateLimit = require('express-rate-limit').rateLimit({
+  windowMs: 60000, limit: 5, keyGenerator: req => req.user.uid,
+  message: { error: 'Please wait a minute before trying again.', isQuota: true },
+});
 
 const upload = multer({
   dest: path.join(__dirname, '../uploads/'),
-  limits: { fileSize: 20 * 1024 * 1024 }, // 20MB
+  limits: { fields: 1, files: 1, parts: 3, fieldSize: 32, fileSize: 20 * 1024 * 1024 }, // 20MB
   fileFilter: (req, file, cb) => {
     const allowed = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
     if (allowed.includes(file.mimetype)) cb(null, true);

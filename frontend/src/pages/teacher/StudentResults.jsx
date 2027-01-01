@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { doc, collection, updateDoc, addDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, collection, writeBatch, serverTimestamp } from 'firebase/firestore';
 import { useParams } from 'react-router-dom';
 import { MessageSquare, Pencil, Send } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -19,11 +19,13 @@ export default function StudentResults() {
     if (!fbText.trim() || saving) return;
     setSaving(true);
     try {
-      await updateDoc(doc(db, 'submissions', sub.id), {
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'submissions', sub.id), {
         feedback: fbText,
         feedbackAt: serverTimestamp(),
       });
-      await addDoc(collection(db, 'notifications'), {
+      batch.set(doc(collection(db, 'notifications')), {
+        submissionId: sub.id,
         userId: sub.studentUid,
         quizId,
         message: `Your teacher left feedback on "${quiz.title}"`,
@@ -31,6 +33,7 @@ export default function StudentResults() {
         read: false,
         createdAt: serverTimestamp(),
       });
+      await batch.commit();
       toast.success('Feedback sent');
       setEditing(null);
       setFbText('');

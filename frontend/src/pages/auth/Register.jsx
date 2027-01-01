@@ -16,7 +16,8 @@ export default function Register() {
     if (form.password.length < 6) return toast.error('Password must be at least 6 characters.');
     setLoading(true);
     try {
-      await register(form.name, form.email, form.password, form.role);
+      if (!form.name.trim()) return toast.error('Enter your full name.');
+      await register(form.name.trim(), form.email, form.password, form.role);
       toast.success('Welcome to QuizScan Pro!');
     } catch (err) {
       toast.error(err.message.includes('email-already-in-use') ? 'Email already in use.' : err.message);
@@ -45,7 +46,7 @@ export default function Register() {
         </fieldset>
         <div className="form-group">
           <label htmlFor="register-name">Full name</label>
-          <input id="register-name" autoComplete="name" className="form-control" type="text" placeholder="Your name"
+          <input id="register-name" maxLength={128} autoComplete="name" className="form-control" type="text" placeholder="Your name"
             value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
         </div>
         <div className="form-group">

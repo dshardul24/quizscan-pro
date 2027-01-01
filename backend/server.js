@@ -12,7 +12,12 @@ const chatRoutes = require('./routes/chat');
 const app = express();
 const server = http.createServer(app);
 
-const allowedOrigins = [
+const production = process.env.NODE_ENV === 'production';
+const origin = process.env.CLIENT_URL;
+if (production && (!origin?.startsWith('https://') || new URL(origin).origin !== origin)) {
+  throw new Error('Set CLIENT_URL to the exact HTTPS frontend origin.');
+}
+const allowedOrigins = production ? [origin] : [
   process.env.CLIENT_URL,
   'http://localhost:5173',
   'http://127.0.0.1:5173',
@@ -20,6 +25,8 @@ const allowedOrigins = [
 ].filter(Boolean);
 
 const io = new Server(server, {
+  maxHttpBufferSize: 16384,
+  allowRequest: (req, done) => done(null, allowedOrigins.includes(req.headers.origin) || (!production && !req.headers.origin)),
   cors: {
     origin: allowedOrigins,
     methods: ['GET', 'POST'],
@@ -30,8 +37,18 @@ const io = new Server(server, {
 const uploadsDir = path.join(__dirname, 'uploads');
 if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir);
 
+app.use(require('helmet')());
+app.use((req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  if (req.headers.origin && !allowedOrigins.includes(req.headers.origin)) return res.sendStatus(403);
+  next();
+});
 app.use(cors({ origin: allowedOrigins }));
-app.use(express.json());
+app.use('/api', require('express-rate-limit').rateLimit({
+  windowMs: 60000, limit: 300, standardHeaders: true, legacyHeaders: false,
+  message: { error: 'Too many requests. Please wait a minute.' },
+}));
+app.use(express.json({ limit: '32kb' }));
 
 // Routes
 app.use('/api/quizzes', require('./routes/quizzes').router);
@@ -41,10 +58,18 @@ app.use('/api', chatRoutes);
 
 app.get('/health', (req, res) => res.json({ status: 'ok' }));
 
+app.use((err, req, res, next) => {
+  const status = [400, 413, 415].includes(err.status) ? err.status : 500;
+  res.status(status).json({ error: status === 500 ? 'Service unavailable.' : 'Invalid request body.' });
+});
+server.requestTimeout = 90000;
+server.headersTimeout = 15000;
+
 // Socket.io
 app.locals.rooms = socketHandlers(io);
 
+module.exports = server;
 const PORT = process.env.PORT || 5000;
-server.listen(PORT, () => {
+if (require.main === module) server.listen(PORT, () => {
   console.log(`\n🚀 QuizScan Pro backend running on http://localhost:${PORT}\n`);
 });
