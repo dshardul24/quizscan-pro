@@ -72,7 +72,7 @@ export default function StudentResults() {
               {editing === sub.id ? (
                 <form onSubmit={event => submitFeedback(event, sub)}>
                   <textarea className="form-control" rows={3} aria-label={`Feedback for ${sub.studentName}`}
-                    placeholder="Write feedback for this student" value={fbText}
+                    placeholder="Write feedback for this student" maxLength={4000} value={fbText}
                     onChange={e => setFbText(e.target.value)} autoFocus required disabled={saving} />
                   <div className="teacher-actions">
                     <button type="submit" className="btn btn-primary btn-sm" disabled={saving || !fbText.trim()}>

@@ -76,7 +76,8 @@ router.post('/join', joinLimit, async (req, res) => {
   if (typeof code !== 'string' || !/^[A-Z0-9]{6}$/.test(code)) throw invalid(400, 'Invalid quiz code.');
   const db = database();
   const snap = await db.collection('quizzes').where('code', '==', code).where('status', '==', 'active').limit(2).get();
-  if (snap.size !== 1) throw invalid(404, 'No unique active quiz found for that code.');
+  if (snap.empty) throw invalid(404, 'No active quiz found. Check the code or ask your teacher if the quiz is still open.');
+  if (snap.size !== 1) throw invalid(409, 'This code matches multiple quizzes. Ask your teacher for a new code.');
   const match = snap.docs[0];
   const participant = membership(db, match.id, req.user.uid);
   await db.runTransaction(async tx => {

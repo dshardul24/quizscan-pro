@@ -75,6 +75,16 @@ test('scanner rejects corrupt, incomplete or wrong-sized AI responses', () => {
   }
 });
 
+test('the PDF scanner extracts study material before calling the model', async () => {
+  const file = require('node:path').join(__dirname, 'fixtures/shapes.pdf');
+  const generated = [{ ...question, suggestedAnswer: 1 }];
+  const client = { chat: { completions: { create: async ({ messages }) => {
+    assert.match(messages[0].content, /A hexagon has six sides/);
+    return { choices: [{ message: { content: JSON.stringify(generated) } }] };
+  } } } };
+  assert.deepEqual(await scanDocument(file, 'application/pdf', 1, client), generated);
+});
+
 test('image input uses a multimodal message and validates its answer', async () => {
   const generated = [{ ...question, suggestedAnswer: 1 }];
   const client = { chat: { completions: { create: async ({ messages }) => {

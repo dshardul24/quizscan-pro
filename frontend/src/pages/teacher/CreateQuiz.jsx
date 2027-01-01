@@ -172,7 +172,7 @@ export default function CreateQuiz() {
             <div className="teacher-basics">
               <div className="form-group">
                 <label htmlFor="quiz-title">Quiz title</label>
-                <input id="quiz-title" className="form-control" placeholder="e.g. Photosynthesis"
+                <input id="quiz-title" className="form-control" maxLength={200} placeholder="e.g. Photosynthesis"
                   value={title} onChange={e => setTitle(e.target.value)} required />
               </div>
               <div className="form-group">
