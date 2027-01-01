@@ -4,7 +4,9 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function teacher() {
       return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'teacher'
+        && exists(/databases/$(database)/documents/teacherApprovals/$(request.auth.uid))
         && get(/databases/$(database)/documents/teacherApprovals/$(request.auth.uid)).data.approved == true;
     }
     match /teacherApprovals/{uid} {
