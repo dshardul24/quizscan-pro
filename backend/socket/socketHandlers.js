@@ -32,8 +32,8 @@ module.exports = function socketHandlers(io, authenticate = identify, getDb = da
     socket.once('disconnect', () => clearTimeout(expires));
     if (role === 'teacher') {
       const revoke = () => socket.disconnect(true);
-      const stop = getDb().collection('teacherApprovals').doc(uid).onSnapshot(snapshot => {
-        if (snapshot.data()?.approved !== true) revoke();
+      const stop = getDb().collection('users').doc(uid).onSnapshot(snapshot => {
+        if (snapshot.data()?.role !== 'teacher') revoke();
       }, revoke);
       socket.once('disconnect', stop);
     }

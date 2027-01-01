@@ -22,9 +22,6 @@ async function identify(token) {
   const { uid, exp } = await getAuth().verifyIdToken(token, true);
   const profile = (await db.collection('users').doc(uid).get()).data();
   if (!['teacher', 'student'].includes(profile?.role)) throw new Error('Missing profile');
-  if (profile.role === 'teacher' && (await db.collection('teacherApprovals').doc(uid).get()).get('approved') !== true) {
-    throw new Error('Approval required');
-  }
   return { uid, exp, role: profile.role, name: profile.name };
 }
 

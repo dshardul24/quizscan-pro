@@ -20,7 +20,7 @@ export default function Register() {
       await register(form.name.trim(), form.email, form.password, form.role);
       toast.success('Welcome to QuizScan Pro!');
     } catch (err) {
-      toast.error(err.message.includes('email-already-in-use') ? 'Email already in use.' : err.message);
+      toast.error(err.code === 'auth/email-already-in-use' ? 'This email already has an account. Sign in or use another email.' : err.message);
     } finally {
       setLoading(false);
     }

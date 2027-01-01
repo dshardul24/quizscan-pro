@@ -5,12 +5,7 @@ service cloud.firestore {
     function teacher() {
       return signedIn()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'teacher'
-        && exists(/databases/$(database)/documents/teacherApprovals/$(request.auth.uid))
-        && get(/databases/$(database)/documents/teacherApprovals/$(request.auth.uid)).data.approved == true;
-    }
-    match /teacherApprovals/{uid} {
-      allow get: if signedIn() && request.auth.uid == uid;
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'teacher';
     }
     function ownsQuiz(id) {
       return teacher() && get(/databases/$(database)/documents/quizzes/$(id)).data.teacherUid == request.auth.uid;
@@ -21,6 +16,7 @@ service cloud.firestore {
       allow create: if signedIn() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['name', 'role', 'email', 'createdAt'])
         && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 128
+        && request.auth.token.firebase.sign_in_provider == 'password'
         && request.resource.data.email == request.auth.token.email
         && request.resource.data.createdAt == request.time
         && request.resource.data.role in ['student', 'teacher'];
