@@ -35,6 +35,10 @@ async function scanDocument(filePath, mimeType, count, client = getGroq()) {
   const isPdf = mimeType === 'application/pdf';
   if (isPdf) {
     const { PDFParse } = require('pdf-parse');
+    // Use the package's embedded worker because serverless file tracing
+    // cannot follow PDF.js's dynamically resolved worker path.
+    const { getData } = require('pdf-parse/worker');
+    PDFParse.setWorker(getData());
     const parser = new PDFParse({ data: buffer });
     let text;
     try {
