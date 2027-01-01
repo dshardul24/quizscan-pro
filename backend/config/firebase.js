@@ -6,6 +6,7 @@ function database() {
   if (!getApps().length) {
     const json = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
     const projectId = 'quizsam-59941';
+    if (process.env.VERCEL && !json) throw new Error('Missing server credentials');
     const account = json && JSON.parse(json);
     if ((account && account.project_id !== projectId) ||
         (process.env.GOOGLE_CLOUD_PROJECT && process.env.GOOGLE_CLOUD_PROJECT !== projectId)) {
@@ -32,7 +33,7 @@ function requireRole(role) {
     } catch {
       return res.status(401).json({ error: 'Could not verify your account. Sign in again or contact the administrator.' });
     }
-    if (req.user.role !== role) return res.status(403).json({ error: 'Incorrect account type.' });
+    if (role && req.user.role !== role) return res.status(403).json({ error: 'Incorrect account type.' });
     next();
   };
 }

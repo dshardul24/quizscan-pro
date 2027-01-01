@@ -11,7 +11,7 @@ export const SocketProvider = ({ children }) => {
   const [socket, setSocket] = useState(null);
 
   useEffect(() => {
-    if (user && backend) {
+    if (import.meta.env.DEV && user && backend) {
       const s = io(backend, {
         auth: cb => user.getIdToken().then(token => cb({ token })).catch(() => cb({})),
       });

@@ -4,7 +4,7 @@ const { database, requireRole } = require('../config/firebase');
 
 const { rateLimit } = require('express-rate-limit');
 const router = express.Router();
-router.use(requireRole('student'));
+
 const invalid = (status, message) => Object.assign(new Error(message), { status, publicMessage: message });
 const validId = id => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(id);
 
@@ -47,6 +47,30 @@ const membership = (db, id, uid) => db.collection('quizzes/' + id + '/participan
 const joinLimit = rateLimit({ limit: 10, windowMs: 60000, keyGenerator: req => req.user.uid,
   message: { error: 'Too many join requests. Wait a minute.' } });
 
+// This document is server-only. It survives function restarts and is shared by all instances.
+const board = (db, id) => db.collection('quizBoards').doc(id);
+function visibleEntries(players, viewer) {
+  return Object.values(players).sort((a, b) => b.score - a.score).map(({ uid, name, score }, i) => {
+    const rank = i + 1;
+    if (viewer.role === 'teacher' || uid === viewer.uid) return { uid, name, score, rank };
+    return { uid: 'peer:' + rank, name: 'Student ' + rank, score, rank };
+  });
+}
+
+router.get('/:id/board', requireRole(), async (req, res) => {
+  const id = req.params.id;
+  if (!validId(id)) throw invalid(400, 'Invalid quiz ID.');
+  const db = database();
+  const quiz = (await db.collection('quizzes').doc(id).get()).data();
+  const allowed = quiz && (req.user.role === 'teacher' ? quiz.teacherUid === req.user.uid :
+    (await membership(db, id, req.user.uid).get()).exists);
+  if (!allowed) throw invalid(403, 'Quiz unavailable.');
+  if (quiz.status !== 'active' && req.user.role === 'student') return res.json({ closed: true });
+  const players = (await board(db, id).get()).data()?.players || {};
+  res.json({ entries: visibleEntries(players, req.user), closed: quiz.status !== 'active' });
+});
+
+router.use(requireRole('student'));
 router.post('/join', joinLimit, async (req, res) => {
   const code = req.body?.code;
   if (typeof code !== 'string' || !/^[A-Z0-9]{6}$/.test(code)) throw invalid(400, 'Invalid quiz code.');
@@ -61,6 +85,8 @@ router.post('/join', joinLimit, async (req, res) => {
     const saved = await tx.get(participant);
     if (saved.data()?.attemptId) throw invalid(409, 'Already submitted. Check your results.');
     if (!saved.exists) tx.create(participant, { joinedAt: FieldValue.serverTimestamp() });
+    const { uid, name } = req.user;
+    tx.set(board(db, match.id), { players: { [uid]: { uid, name, score: 0 } } }, { merge: true });
   });
   res.json({ id: match.id });
 });
@@ -93,6 +119,9 @@ async function saveAttempt(db, quizId, student, { attemptId, answers }) {
     const quiz = activeQuiz(await tx.get(db.collection('quizzes').doc(quizId)));
     const result = grade(quiz.questions, answers);
     tx.update(participant, { attemptId });
+    tx.set(board(db, quizId), { players: {
+      [student.uid]: { uid: student.uid, name: student.name, score: result.score },
+    } }, { merge: true });
     tx.create(ref, {
       quizId, quizTitle: quiz.title, studentUid: student.uid, studentName: student.name,
       answers, ...result, feedback: null, submittedAt: FieldValue.serverTimestamp(),
@@ -103,7 +132,7 @@ async function saveAttempt(db, quizId, student, { attemptId, answers }) {
 
 router.post('/:id/submit', async (req, res) => {
   const result = await saveAttempt(database(), req.params.id, req.user, req.body || {});
-  req.app.locals.rooms.recordScore(req.params.id, req.user.uid, result.score);
+  req.app.locals.rooms?.recordScore(req.params.id, req.user.uid, result.score);
   res.json(result);
 });
 
@@ -111,4 +140,4 @@ router.use((error, req, res, next) => {
   res.status(error.publicMessage ? error.status : 500).json({ error: error.publicMessage || 'Unable to load or save this quiz. Please retry.' });
 });
 
-module.exports = { router, grade, saveAttempt };
+module.exports = { router, grade, saveAttempt, visibleEntries };
