@@ -58,7 +58,13 @@ app.use('/api', require('./config/firebase').requireRole('teacher'));
 app.use('/api', scanRoutes);
 app.use('/api', chatRoutes);
 
-app.get('/health', (req, res) => res.json({ status: 'ok' }));
+app.get('/health', async (req, res) => {
+  if (hosted && process.env.VERCEL_ENV === 'production') {
+    const ready = await require('./config/firebase').checkFirebase();
+    return res.status(ready ? 200 : 503).json({ status: ready ? 'ok' : 'unavailable', firebase: ready });
+  }
+  res.json({ status: 'ok' });
+});
 
 app.use((err, req, res, next) => {
   const status = [400, 413, 415].includes(err.status) ? err.status : 500;
