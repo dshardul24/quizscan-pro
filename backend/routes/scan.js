@@ -12,8 +12,8 @@ const checkRateLimit = require('express-rate-limit').rateLimit({
 });
 
 const upload = multer({
-  dest: path.join(__dirname, '../uploads/'),
-  limits: { fields: 1, files: 1, parts: 3, fieldSize: 32, fileSize: 20 * 1024 * 1024 }, // 20MB
+  dest: path.join(require('node:os').tmpdir(), 'quizscan-uploads'),
+  limits: { fields: 1, files: 1, parts: 3, fieldSize: 32, fileSize: 4 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
     const allowed = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
     if (allowed.includes(file.mimetype)) cb(null, true);
@@ -42,7 +42,7 @@ router.post('/scan', checkRateLimit, upload.single('document'), async (req, res)
 
 router.use((error, req, res, next) => {
   const large = error.code === 'LIMIT_FILE_SIZE';
-  res.status(large ? 413 : 400).json({ error: large ? 'Maximum file size is 20 MB.' : 'Upload a PDF, JPEG, PNG or WebP file.' });
+  res.status(large ? 413 : 400).json({ error: large ? 'Maximum file size is 4 MB.' : 'Upload a PDF, JPEG, PNG or WebP file.' });
 });
 
 module.exports = router;

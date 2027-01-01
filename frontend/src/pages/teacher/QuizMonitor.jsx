@@ -29,7 +29,7 @@ export default function QuizMonitor() {
       </header>
 
       <TeacherStats items={[
-        { icon: Users, value: leaderboard.length, label: 'Active students' },
+        { icon: Users, value: leaderboard.length, label: 'Joined students' },
         { icon: ClipboardCheck, value: submissions.length, label: 'Submissions' },
         { icon: ChartColumn, value: average, label: 'Average score' },
         { icon: Trophy, value: submissions[0]?.studentName?.split(' ')[0] || '—', label: 'Top student' },

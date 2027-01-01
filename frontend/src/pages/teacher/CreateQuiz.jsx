@@ -54,7 +54,7 @@ export default function CreateQuiz() {
     if (!file) return toast.error('Please select a document.');
     if (!title.trim()) return toast.error('Please enter a quiz title.');
 
-    const limit = file.type === 'application/pdf' ? 20 : 3;
+    const limit = file.type === 'application/pdf' ? 4 : 3;
     if (file.size > limit * 1024 * 1024) return toast.error('File exceeds ' + limit + ' MB.');
     setScanning(true);
     const fd = new FormData();
@@ -199,7 +199,7 @@ export default function CreateQuiz() {
                 <button id="upload-document" type="button" className="teacher-upload" onClick={() => fileInput.current.click()}>
                   <Upload size={24} aria-hidden="true" />
                   <strong>{file ? file.name : 'Choose a document or image'}</strong>
-                  <span>{file ? 'Choose another file' : 'Text PDF up to 20 MB or JPEG, PNG or WebP up to 3 MB'}</span>
+                  <span>{file ? 'Choose another file' : 'Text PDF up to 4 MB or JPEG, PNG or WebP up to 3 MB'}</span>
                 </button>
                 <input id="doc-input" ref={fileInput} hidden type="file" accept=".pdf,image/png,image/jpeg,image/webp"
                   onChange={e => setFile(e.target.files[0])} />

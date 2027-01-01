@@ -41,6 +41,7 @@ function store(quiz) {
     collection: name => ({ doc: id => name + '/' + id }),
     runTransaction: work => work({
       get: id => ({ exists: records.has(id), data: () => records.get(id) }),
+      set: (id, data) => records.set(id, data),
       update: (id, data) => records.set(id, { ...records.get(id), ...data }),
       create: (id, data) => { assert.ok(!records.has(id)); records.set(id, data); },
     }),
@@ -55,7 +56,11 @@ test('a retried attempt always returns the single saved grade', async () => {
   assert.deepEqual(await saveAttempt(db, 'q', student, { ...request, answers: [0] }), saved);
   await assert.rejects(saveAttempt(db, 'q', student, { ...request, attemptId: 'second' }), /Already submitted/);
   await assert.rejects(saveAttempt(db, 'q', { uid: 'other' }, request), /Join by code/);
-  assert.equal(db.records.size, 3);
+  assert.equal(db.records.size, 4);
+  const players = db.records.get('quizBoards/q').players;
+  const { visibleEntries } = require('../routes/quizzes');
+  assert.equal(visibleEntries(players, { role: 'teacher' })[0].name, 'Sam');
+  assert.deepEqual(visibleEntries(players, { uid: 'other' })[0], { uid: 'peer:1', name: 'Student 1', score: 10, rank: 1 });
 });
 
 test('closed quizzes do not accept new attempts', async () => {
