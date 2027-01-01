@@ -4,10 +4,29 @@ const { grade, saveAttempt } = require('../routes/quizzes');
 const { scanDocument, validateQuestions } = require('../services/scanService');
 const { EventEmitter } = require('node:events');
 const handlers = require('../socket/socketHandlers');
+const { modelOptions } = require('../config/groq');
 
 const question = { question: 'Select B', options: ['A','B','C','D'], correctAnswer: 1 };
 const quiz = { title: 'Quiz', status: 'active', questions: [question], teacherUid: 'teacher' };
 const student = { uid: 'student', name: 'Sam' };
+
+test('chat and scanning use the configured Groq models independently', t => {
+  const { GROQ_TEXT_MODEL, GROQ_VISION_MODEL } = process.env;
+  t.after(() => {
+    for (const [key, value] of Object.entries({ GROQ_TEXT_MODEL, GROQ_VISION_MODEL })) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  delete process.env.GROQ_TEXT_MODEL;
+  delete process.env.GROQ_VISION_MODEL;
+  assert.equal(modelOptions().model, 'qwen/qwen3.8-27b');
+  assert.deepEqual(modelOptions(true), modelOptions());
+  process.env.GROQ_TEXT_MODEL = 'custom-text';
+  process.env.GROQ_VISION_MODEL = 'custom-vision';
+  assert.deepEqual(modelOptions(), { model: 'custom-text' });
+  assert.deepEqual(modelOptions(true), { model: 'custom-vision' });
+});
 
 test('grade preserves skips, recognizes the final choice and rejects invalid options', () => {
   assert.deepEqual(grade([question, question], [null, 1]), { score: 10, totalPossible: 20, correctAnswers: [1,1] });
@@ -16,12 +35,13 @@ test('grade preserves skips, recognizes the final choice and rejects invalid opt
 });
 
 function store(quiz) {
-  const records = new Map([['quizzes/q', quiz]]);
+  const records = new Map([['quizzes/q', quiz], ['quizzes/q/participants/student', {}]]);
   return {
     records,
     collection: name => ({ doc: id => name + '/' + id }),
     runTransaction: work => work({
       get: id => ({ exists: records.has(id), data: () => records.get(id) }),
+      update: (id, data) => records.set(id, { ...records.get(id), ...data }),
       create: (id, data) => { assert.ok(!records.has(id)); records.set(id, data); },
     }),
   };
@@ -33,13 +53,15 @@ test('a retried attempt always returns the single saved grade', async () => {
   const saved = await saveAttempt(db, 'q', student, request);
   assert.equal(saved.score, 10);
   assert.deepEqual(await saveAttempt(db, 'q', student, { ...request, answers: [0] }), saved);
-  assert.equal(db.records.size, 2);
+  await assert.rejects(saveAttempt(db, 'q', student, { ...request, attemptId: 'second' }), /Already submitted/);
+  await assert.rejects(saveAttempt(db, 'q', { uid: 'other' }, request), /Join by code/);
+  assert.equal(db.records.size, 3);
 });
 
 test('closed quizzes do not accept new attempts', async () => {
   const db = store({ ...quiz, status: 'closed' });
   await assert.rejects(saveAttempt(db, 'q', student, { attemptId: 'a', answers: [1] }), /not active/);
-  assert.equal(db.records.size, 1);
+  assert.equal(db.records.size, 2);
 });
 
 test('scanner rejects corrupt, incomplete or wrong-sized AI responses', () => {
@@ -63,14 +85,16 @@ test('late teacher receives a board, scores update, and changing rooms removes o
   const io = new EventEmitter();
   io.use = () => {};
   io.to = room => ({ emit: (event, payload) => messages.push({ room, event, payload }) });
-  const snapshot = { data: () => quiz };
+  const snapshot = { exists: true, data: () => quiz };
   const db = { collection: () => ({ doc: () => ({ get: async () => snapshot, onSnapshot: () => () => {} }) }) };
   const rooms = handlers(io, undefined, () => db);
-  function connect(role) {
+  function connect(role, uid = role) {
     const socket = Object.assign(new EventEmitter(), {
-      data: { user: { uid: role, name: role, role } }, connected: true, id: role,
+      data: { user: { uid, name: uid, role } }, connected: true, id: uid,
       join: room => socket.rooms.add(room), leave: room => socket.rooms.delete(room), rooms: new Set(),
     });
+    socket.data.user.exp = Date.now() / 1000 + 600;
+    socket.on('leaderboard-update', payload => messages.push({ room: 'quiz:' + payload.quizId, payload }));
     io.emit('connection', socket);
     return socket;
   }
@@ -82,8 +106,17 @@ test('late teacher receives a board, scores update, and changing rooms removes o
   await join(teacher, 'math');
   assert.ok(teacher.rooms.has(messages.at(-1).room));
   assert.equal(messages.at(-1).payload.entries[0].score, 10);
+  const peer = connect('student', 'peer');
+  await join(peer, 'math');
+  assert.deepEqual(messages.at(-1).payload.entries[0], { uid: 'peer:1', name: 'Student 1', rank: 1, score: 10 });
+  peer.emit('disconnect');
   await join(learner, 'history');
   assert.ok(!learner.rooms.has('quiz:math'));
   assert.deepEqual(messages.at(-2).payload.entries, []);
   assert.equal(messages.at(-1).payload.quizId, 'history');
+});
+
+test('a mismatched file type is rejected before sending material to the provider', async () => {
+  const file = require('node:path').join(__dirname, '../../frontend/src/assets/hero.png');
+  await assert.rejects(scanDocument(file, 'application/pdf', 1, {}), /do not match/);
 });

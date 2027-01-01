@@ -1,8 +1,8 @@
-const getGroq = require('../config/groq');
+const { getGroq, modelOptions } = require('../config/groq');
 const fs = require('node:fs/promises');
 
 function invalid(message) {
-  return Object.assign(new Error(message), { status: 422 });
+  return Object.assign(new Error(message), { status: 422, publicMessage: message });
 }
 
 function validateQuestions(text, count) {
@@ -21,10 +21,19 @@ function validateQuestions(text, count) {
 
 async function scanDocument(filePath, mimeType, count, client = getGroq()) {
   const buffer = await fs.readFile(filePath);
+  const signature = buffer.subarray(0, 12).toString('hex');
+  const formats = {
+    'application/pdf': /^255044462d/,
+    'image/jpeg': /^ffd8ff/,
+    'image/png': /^89504e470d0a1a0a/,
+    'image/webp': /^52494646.{8}57454250/,
+  };
+  if (!formats[mimeType]?.test(signature)) throw invalid('The file contents do not match its format.');
   const instruction = 'Create exactly ' + count + ' multiple choice questions covering the supplied study material. ' +
     'Return only a JSON array of objects with question (string), options (four strings) and suggestedAnswer (integer index 0-3).';
-  let content, model;
-  if (mimeType === 'application/pdf') {
+  let content;
+  const isPdf = mimeType === 'application/pdf';
+  if (isPdf) {
     const { PDFParse } = require('pdf-parse');
     const parser = new PDFParse({ data: buffer });
     let text;
@@ -36,17 +45,15 @@ async function scanDocument(filePath, mimeType, count, client = getGroq()) {
     if (!text) throw invalid('No text found. Upload a page as a PNG or JPEG instead.');
     if (text.length > 60000) throw invalid('This PDF exceeds 60,000 characters. Split it into sections to cover every page.');
     content = instruction + '\n\nStudy material:\n' + text;
-    model = process.env.GROQ_TEXT_MODEL || 'llama-3.3-70b-versatile';
   } else {
     if (buffer.length > 3 * 1024 * 1024) throw invalid('Images must be 3 MB or smaller.');
     content = [
       { type: 'text', text: instruction },
       { type: 'image_url', image_url: { url: 'data:' + mimeType + ';base64,' + buffer.toString('base64') } },
     ];
-    model = process.env.GROQ_VISION_MODEL || 'qwen/qwen3.8-27b';
   }
   const response = await client.chat.completions.create({
-    messages: [{ role: 'user', content }], model, temperature: 0.3,
+    messages: [{ role: 'user', content }], ...modelOptions(!isPdf), temperature: 0.3,
   });
   return validateQuestions(response.choices[0]?.message?.content, count);
 }

@@ -34,7 +34,8 @@ export const AuthProvider = ({ children }) => {
       try {
         if (firebaseUser) {
           const snap = await getDoc(doc(db, 'users', firebaseUser.uid));
-          if (active && current === sequence && snap.exists()) setProfile(snap.data());
+          const data = snap.data();
+          if (active && current === sequence && data) setProfile(data);
         }
       } catch {
         // Missing and unavailable profiles share the recovery view.
@@ -50,7 +51,6 @@ export const AuthProvider = ({ children }) => {
       await addDoc(collection(db, 'users', uid, 'activity'), {
         event,
         timestamp: serverTimestamp(),
-        userAgent: navigator.userAgent,
       });
     } catch (_) {}
   };
@@ -58,9 +58,9 @@ export const AuthProvider = ({ children }) => {
   const register = async (name, email, password, role) => {
     creating.current = true;
     try {
-      const cred = await createUserWithEmailAndPassword(auth, email, password);
+      const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
       await updateProfile(cred.user, { displayName: name });
-      const userData = { name, email, role, createdAt: serverTimestamp() };
+      const userData = { name, email: cred.user.email, role, createdAt: serverTimestamp() };
       await setDoc(doc(db, 'users', cred.user.uid), userData);
       setProfile(userData);
       await logActivity(cred.user.uid, 'account_created');
@@ -101,7 +101,7 @@ export const AuthProvider = ({ children }) => {
         user && !['teacher', 'student'].includes(profile?.role) ?
           <div className="empty-state" role="alert">
             <h2>Could not load your profile</h2>
-            <p>Check your connection or contact your teacher if your profile is missing.</p>
+            <p>Check your connection or contact your teacher.</p>
             <button className="btn btn-primary" onClick={() => setReload(n => n + 1)}>Retry</button>
             <button className="btn btn-secondary" onClick={() => signOut(auth)}>Sign out</button>
           </div> : children}

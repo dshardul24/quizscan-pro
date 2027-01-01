@@ -6,37 +6,14 @@ const { scanDocument } = require('../services/scanService');
 
 const router = express.Router();
 
-// ── Simple rate limiter (max 5 requests per minute per IP) ──
-const rateLimitMap = new Map();
-const RATE_LIMIT = 5;
-const RATE_WINDOW_MS = 60 * 1000; // 1 minute
-
-const checkRateLimit = (req, res, next) => {
-  const ip = req.ip || req.connection.remoteAddress;
-  const now = Date.now();
-
-  if (!rateLimitMap.has(ip)) {
-    rateLimitMap.set(ip, []);
-  }
-
-  const timestamps = rateLimitMap.get(ip).filter(t => now - t < RATE_WINDOW_MS);
-  rateLimitMap.set(ip, timestamps);
-
-  if (timestamps.length >= RATE_LIMIT) {
-    console.warn(`⚠️ Rate limit hit for ${ip} — ${timestamps.length} requests in last minute`);
-    return res.status(429).json({
-      error: `⏳ Rate limited: max ${RATE_LIMIT} Groq API calls per minute. Please wait.`,
-      isQuota: true,
-    });
-  }
-
-  timestamps.push(now);
-  next();
-};
+const checkRateLimit = require('express-rate-limit').rateLimit({
+  windowMs: 60000, limit: 5, keyGenerator: req => req.user.uid,
+  message: { error: 'Please wait a minute before trying again.', isQuota: true },
+});
 
 const upload = multer({
   dest: path.join(__dirname, '../uploads/'),
-  limits: { fileSize: 20 * 1024 * 1024 }, // 20MB
+  limits: { fields: 1, files: 1, parts: 3, fieldSize: 32, fileSize: 20 * 1024 * 1024 }, // 20MB
   fileFilter: (req, file, cb) => {
     const allowed = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
     if (allowed.includes(file.mimetype)) cb(null, true);
@@ -45,9 +22,6 @@ const upload = multer({
 });
 
 router.post('/scan', checkRateLimit, upload.single('document'), async (req, res) => {
-  console.log('📄 API CALLED: /api/scan');
-  console.log(`   File: ${req.file?.originalname}, Size: ${req.file?.size} bytes, Questions: ${req.body?.questionCount}`);
-
   if (!req.file) return res.status(400).json({ error: 'No file uploaded.' });
 
   const questionCount = Number(req.body?.questionCount ?? 10);
@@ -57,12 +31,10 @@ router.post('/scan', checkRateLimit, upload.single('document'), async (req, res)
   try {
     if (!Number.isInteger(questionCount) || questionCount < 1 || questionCount > 50) return res.status(400).json({ error: 'Choose between 1 and 50 questions.' });
     const questions = await scanDocument(filePath, mimeType, questionCount);
-    console.log(`   ✅ Generated ${questions.length} questions successfully`);
     res.json({ questions });
   } catch (err) {
-    console.error('   ❌ Groq scan error:', err.message);
     const status = [422, 429, 503].includes(err.status) ? err.status : 502;
-    res.status(status).json({ error: [422, 503].includes(status) ? err.message : 'Generation failed. Please retry or choose a shorter document.' });
+    res.status(status).json({ error: err.publicMessage || 'Generation failed. Please retry or choose a shorter document.' });
   } finally {
     fs.unlink(filePath, () => {});
   }

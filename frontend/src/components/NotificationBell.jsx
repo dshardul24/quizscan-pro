@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
-import { collection, query, where, orderBy, limit, onSnapshot, doc, updateDoc, writeBatch } from 'firebase/firestore';
+import { collection, query, where, orderBy, limit, onSnapshot, doc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase/config';
 import { useAuth } from '../context/AuthContext';
-import { useSocket } from '../context/SocketContext';
+import { Bell } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 const timeAgo = (ts) => {
@@ -16,8 +16,7 @@ const timeAgo = (ts) => {
 };
 
 export default function NotificationBell() {
-  const { user, profile } = useAuth();
-  const { socket } = useSocket();
+  const { user } = useAuth();
   const [notifs, setNotifs] = useState([]);
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
@@ -45,20 +44,6 @@ export default function NotificationBell() {
     return unsub;
   }, [user]);
 
-  // Socket.io global notifications
-  useEffect(() => {
-    if (!socket || !profile) return;
-
-    if (profile.role === 'student') {
-      socket.on('new-quiz-notification', ({ quizTitle, teacherName }) => {
-        toast(`📝 New quiz: "${quizTitle}" by ${teacherName}`, { icon: '🔔' });
-      });
-    }
-    return () => {
-      socket.off('new-quiz-notification');
-    };
-  }, [socket, profile, user]);
-
   // Close on outside click
   useEffect(() => {
     const handler = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
@@ -73,7 +58,7 @@ export default function NotificationBell() {
     if (!unreadNotifs.length) return;
     const batch = writeBatch(db);
     unreadNotifs.forEach(n => batch.update(doc(db, 'notifications', n.id), { read: true }));
-    await batch.commit();
+    try { await batch.commit(); } catch { toast.error('Could not mark notifications as read.'); }
   };
 
   return (
@@ -81,7 +66,7 @@ export default function NotificationBell() {
       onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
       <button className="notif-bell-btn" aria-label={`Notifications, ${unread} unread`} aria-expanded={open}
         onClick={() => { setOpen(o => !o); if (!open) markAllRead(); }}>
-        🔔
+        <Bell size={21} aria-hidden="true" />
         {unread > 0 && <span className="notif-count">{unread > 9 ? '9+' : unread}</span>}
       </button>
 

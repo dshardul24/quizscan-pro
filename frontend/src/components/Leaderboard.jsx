@@ -1,38 +1,39 @@
+import { Trophy, Users } from 'lucide-react';
+import './Leaderboard.css';
+
+function initials(name) {
+  return name.trim().split(/\s+/).slice(0, 2).map(part => Array.from(part)[0]).join('').toUpperCase();
+}
+
 export default function Leaderboard({ entries = [], currentUid }) {
-  const medals = ['🥇', '🥈', '🥉'];
-
   return (
-    <div className="leaderboard">
-      <div className="leaderboard-header">
-        🏆 <span>Live Leaderboard</span>
-        <span style={{ marginLeft: 'auto', fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 400 }}>
-          {entries.length} participant{entries.length !== 1 ? 's' : ''}
-        </span>
-      </div>
-
+    <aside className="live-board" aria-label="Live leaderboard">
+      <header>
+        <Trophy size={19} aria-hidden="true" />
+        <h2>Leaderboard</h2>
+        <span className="live-board-status">Live</span>
+      </header>
       {entries.length === 0 ? (
-        <div className="notif-empty">Waiting for participants…</div>
+        <p className="live-board-empty">Waiting for students to join…</p>
       ) : (
-        entries.map((entry, i) => (
-          <div
-            key={entry.uid}
-            className={`lb-row ${i === 0 ? 'top-1' : i === 1 ? 'top-2' : i === 2 ? 'top-3' : ''}`}
-            style={entry.uid === currentUid ? { outline: '1px solid rgba(139,92,246,0.4)' } : {}}
-          >
-            <div className="lb-rank">{i < 3 ? medals[i] : `#${i + 1}`}</div>
-            <div className="lb-name">
-              {entry.name}
-              {entry.uid === currentUid && (
-                <span style={{ fontSize: '0.7rem', color: 'var(--accent)', marginLeft: '6px' }}>(you)</span>
-              )}
-            </div>
-            <div className="lb-score">
-              <span>{entry.score}</span>
-              <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>pts</span>
-            </div>
-          </div>
-        ))
+        <ol>
+          {entries.map(({ uid, name, score }, i) => {
+            const own = uid === currentUid;
+            return (
+              <li key={uid} className={own ? 'is-me' : ''}>
+                <span className="live-board-rank">{i + 1}</span>
+                <span aria-hidden="true" className="live-board-avatar">{initials(name || 'Student')}</span>
+                <span className="live-board-name">{name || 'Student'}{own && <small> (you)</small>}</span>
+                <span className="live-board-score">{score} <small>pts</small></span>
+              </li>
+            );
+          })}
+        </ol>
       )}
-    </div>
+      <footer>
+        <Users size={15} aria-hidden="true" />
+        {entries.length} participant{entries.length === 1 ? '' : 's'}
+      </footer>
+    </aside>
   );
 }

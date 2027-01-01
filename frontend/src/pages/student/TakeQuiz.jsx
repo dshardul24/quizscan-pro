@@ -6,7 +6,8 @@ import { useAuth } from '../../context/AuthContext';
 import { useQuizRoom } from '../../context/useQuizRoom';
 import { useParams, useNavigate } from 'react-router-dom';
 import Leaderboard from '../../components/Leaderboard';
-import toast from 'react-hot-toast';
+import { ArrowRight, Check, CircleCheck, CircleMinus, CircleX, Clock3, LockKeyhole, Send } from 'lucide-react';
+import './student.css';
 
 const LETTERS = ['A', 'B', 'C', 'D'];
 
@@ -55,7 +56,6 @@ function Attempt({ quizId }) {
       });
       setResult(saved);
       setPhase('done');
-      toast.success('Quiz submitted!');
     } catch (err) {
       busy.current = false;
       setError(err.message);
@@ -90,144 +90,139 @@ function Attempt({ quizId }) {
     setAnswers(latest.current);
   }
 
+  const heading = useRef(null);
+  const nextButton = useRef(null);
+  useEffect(() => {
+    if (phase === 'quiz' || phase === 'done') {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      heading.current?.focus({ preventScroll: true });
+    }
+  }, [current, phase]);
+
   if (['closed', 'unavailable', 'retry'].includes(phase)) {
-    return <div className="app-page"><div className="empty-state" role="alert">
-      <h2>{phase === 'closed' ? 'Quiz closed' : phase === 'retry' ? 'Could not save your answers' : 'Quiz unavailable'}</h2>
-      <p>{phase === 'closed' ? 'This quiz is no longer accepting answers.' : error}</p>
-      {phase === 'retry' && <button className="btn btn-primary" onClick={submit}>Retry submission</button>}
-      <button className="btn btn-secondary" onClick={() => navigate('/student')}>Back to Dashboard</button>
-    </div></div>;
+    return (
+      <main className="app-page">
+        <div className="empty-state" role="alert">
+          <h2>{phase === 'closed' ? 'Quiz closed' : phase === 'retry' ? 'Could not save your answers' : 'Quiz unavailable'}</h2>
+          <p>{phase === 'closed' ? 'This quiz is no longer accepting answers.' : error}</p>
+          <div className="student-actions">
+            {phase === 'retry' && <button className="btn btn-primary" onClick={submit}>Retry submission</button>}
+            <button className="btn btn-secondary" onClick={() => navigate('/student')}>Back to dashboard</button>
+          </div>
+        </div>
+      </main>
+    );
   }
   if (phase === 'saving' || !quiz) {
-    return <div className="app-page"><div className="empty-state" role="status">{phase === 'saving' ? 'Saving answers…' : 'Loading quiz…'}</div></div>;
+    return (
+      <main className="app-page">
+        <div className="empty-state" role="status">{phase === 'saving' ? 'Saving your answers…' : 'Loading quiz…'}</div>
+      </main>
+    );
   }
 
   if (phase === 'done') {
     const { score, totalPossible } = result;
     const pct = Math.round((score / totalPossible) * 100);
-
     return (
-      <div className="app-page">
-        <div style={{ maxWidth: '900px', margin: '0 auto' }}>
-          <div className="card quiz-summary">
-            <div style={{ fontSize: '4rem', marginBottom: '16px' }}>
-              {pct >= 80 ? '🏆' : pct >= 60 ? '🎉' : pct >= 40 ? '👍' : '💪'}
+      <main className="app-page student-attempt">
+        <div className="page-header with-action">
+          <h1 ref={heading} tabIndex={-1}>Quiz complete</h1>
+          <button className="btn btn-secondary" onClick={() => navigate('/student')}>Back to dashboard</button>
+        </div>
+        <div className="student-columns">
+          <section className="student-paper">
+            <div className="student-summary">
+              <h2>{quiz.title}</h2>
+              <p>{score}/{totalPossible} points</p>
+              <strong>{pct}%</strong>
             </div>
-            <h2 style={{ fontSize: '2rem', fontWeight: '800', marginBottom: '8px' }}>Quiz Complete!</h2>
-            <p style={{ color: 'var(--text-secondary)', marginBottom: '24px' }}>{quiz.title}</p>
-            <div style={{ fontSize: '4rem', fontWeight: '900', color: 'var(--accent)', marginBottom: '8px' }}>
-              {score}<span style={{ fontSize: '2rem', color: 'var(--text-muted)', fontWeight: 400 }}>/{totalPossible}</span>
-            </div>
-            <div style={{ fontSize: '1.3rem', fontWeight: '700',
-              color: pct >= 70 ? 'var(--success)' : pct >= 40 ? 'var(--warning)' : 'var(--danger)',
-              marginBottom: '24px' }}>
-              {pct}%
-            </div>
-
-            {/* Answer Review */}
-            <div style={{ textAlign: 'left', marginBottom: '24px' }}>
-              <div className="section-title">Answer Review</div>
+            <h2 className="student-review-title">Answer review</h2>
+            <ol className="student-review">
               {quiz.questions.map((q, i) => {
                 const selected = result.answers[i];
                 const correct = result.correctAnswers[i];
-                const isRight = selected === correct;
+                const right = selected === correct;
+                const Icon = right ? CircleCheck : selected == null ? CircleMinus : CircleX;
                 return (
-                  <div key={i} style={{ marginBottom: '12px', padding: '14px', borderRadius: 'var(--radius-md)',
-                    background: isRight ? 'rgba(16,185,129,0.06)' : 'rgba(244,63,94,0.06)',
-                    border: `1px solid ${isRight ? 'rgba(16,185,129,0.2)' : 'rgba(244,63,94,0.2)'}` }}>
-                    <p style={{ fontWeight: 600, marginBottom: '6px', fontSize: '0.9rem' }}>{i+1}. {q.question}</p>
-                    <p style={{ fontSize: '0.85rem', color: isRight ? 'var(--success)' : 'var(--danger)' }}>
-                      {isRight ? '✅' : '❌'} Your answer: {selected != null ? q.options[selected] : 'Not answered'}
-                    </p>
-                    {!isRight && (
-                      <p style={{ fontSize: '0.85rem', color: 'var(--success)' }}>
-                        ✅ Correct: {q.options[correct]}
-                      </p>
-                    )}
-                  </div>
+                  <li key={i}>
+                    <Icon size={20} aria-label={right ? 'Correct' : selected == null ? 'Skipped' : 'Incorrect'}
+                      className={right ? 'is-right' : 'is-wrong'} />
+                    <div>
+                      <h3>{i + 1}. {q.question}</h3>
+                      <p>{selected == null ? 'Not answered' : <>You chose <strong>{q.options[selected]}</strong></>}</p>
+                      {!right && <p className="is-right">Correct answer <strong>{q.options[correct]}</strong></p>}
+                    </div>
+                  </li>
                 );
               })}
-            </div>
-
-            <button className="btn btn-primary btn-lg" onClick={() => navigate('/student')}>Back to Dashboard</button>
-          </div>
-
-          {/* Live Leaderboard */}
+            </ol>
+          </section>
           <Leaderboard entries={leaderboard} currentUid={user.uid} />
         </div>
-      </div>
+      </main>
     );
   }
 
-  // Active quiz
   const q = quiz.questions[current];
-  const totalTime = q.timeSeconds || 30;
-  const pctTime = (timeLeft / totalTime) * 100;
-
+  const count = quiz.questions.length;
+  const last = current + 1 === count;
+  const answered = answers[current] !== undefined;
+  const previousAnswers = Object.keys(answers).length - Number(answered);
   return (
-    <div className="app-page">
-      <div className="quiz-layout">
-        <div>
-          {/* Header */}
-          <div className="quiz-heading">
-            <div style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-              {quiz.title}
+    <main className="app-page student-attempt">
+      <div className="student-columns">
+        <section className="student-paper" aria-label={quiz.title}>
+          <header className="student-quiz-meta">
+            <div>
+              <p className="student-quiz-title">{quiz.title}</p>
+              <p className="student-counter">Question {current + 1} of {count}</p>
             </div>
-            <div className={`quiz-timer ${timeLeft <= 10 ? 'danger' : timeLeft <= 20 ? 'warning' : ''}`}>
-              ⏱ {timeLeft}s
+            <div role="timer" aria-label="Time remaining"
+              className={timeLeft <= 10 ? 'student-clock urgent' : 'student-clock'}>
+              <Clock3 size={19} aria-hidden="true" />
+              {Math.floor(timeLeft / 60)}:{String(timeLeft % 60).padStart(2, '0')}
             </div>
-          </div>
-
-          {/* Progress bar */}
-          <div className="progress-bar-wrapper">
-            <div className="progress-bar-fill" style={{ width: `${pctTime}%`,
-              background: timeLeft <= 10 ? 'var(--danger)' : 'linear-gradient(90deg, var(--accent), var(--accent-2))' }} />
-          </div>
-
-          {/* Question counter */}
-          <div className="question-steps">
+          </header>
+          <div className="student-progress" role="img"
+            aria-label={`${previousAnswers} previous questions answered, ${current - previousAnswers} skipped`}>
             {quiz.questions.map((_, i) => (
-              <div key={i} style={{
-                width: '28px', height: '28px', borderRadius: '50%', fontSize: '0.75rem', fontWeight: 700,
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                background: i < current ? (answers[i] !== undefined ? 'var(--success)' : 'rgba(255,255,255,0.1)') : i === current ? 'var(--accent-fill)' : 'rgba(255,255,255,0.05)',
-                color: i === current ? '#fff' : i < current && answers[i] !== undefined ? 'var(--bg-base)' : 'var(--text-secondary)',
-                border: i === current ? '2px solid var(--accent)' : '1px solid var(--border)',
-              }}>
-                {i + 1}
-              </div>
+              <span key={i} className={i === current ? 'here' : i > current ? '' : answers[i] === undefined ? 'skipped' : 'finished'} />
             ))}
           </div>
-
-          {/* Question Card */}
-          <div className="question-card">
-            <div className="q-number">Question {current + 1} of {quiz.questions.length}</div>
-            <div className="q-text">{q.question}</div>
-            <div className="options-grid">
-              {q.options.map((opt, i) => (
-                <button
-                  key={i}
-                  className={`option-btn ${answers[current] === i ? 'selected' : ''}`}
-                  onClick={() => handleAnswer(i)}
-                  disabled={answers[current] !== undefined}
-                >
-                  <div className="option-label">{LETTERS[i]}</div>
-                  {opt}
-                </button>
-              ))}
+          <h1 className="student-prompt" ref={heading} tabIndex={-1} aria-describedby="answer-hint">{q.question}</h1>
+          <div className="student-choices">
+            {q.options.map((option, i) => (
+              <button key={i} className={answers[current] === i ? 'option-btn selected' : 'option-btn'}
+                aria-pressed={answers[current] === i} disabled={answered}
+                onClick={event => {
+                  handleAnswer(i);
+                  if (event.detail === 0) requestAnimationFrame(() => nextButton.current?.focus());
+                }}>
+                <span className="student-letter">{LETTERS[i]}</span>
+                <span>{option}</span>
+                {answers[current] === i && <Check size={18} aria-hidden="true" />}
+              </button>
+            ))}
+          </div>
+          <footer className="student-quiz-controls quiz-next">
+            <p id="answer-hint" role="status">
+              <LockKeyhole size={15} aria-hidden="true" />
+              {answered ? 'Answer locked in' : 'Your first choice is final.'}
+            </p>
+            <div className="student-advance">
+              {!answered && <button className="btn btn-quiet" type="button" onClick={handleNextQuestion}>
+                {last ? 'Skip and submit' : 'Skip'}
+              </button>}
+              <button ref={nextButton} type="button" className="btn btn-primary"
+                disabled={!answered} onClick={handleNextQuestion}>
+                {last ? <>Submit quiz <Send size={17} aria-hidden="true" /></> : <>Next question <ArrowRight size={18} aria-hidden="true" /></>}
+              </button>
             </div>
-          </div>
-
-          <div className="quiz-next">
-            <button className="btn btn-primary btn-lg" onClick={handleNextQuestion}>
-              {current < quiz.questions.length - 1 ? 'Next →' : 'Submit Quiz ✓'}
-            </button>
-          </div>
-        </div>
-
-        {/* Sidebar Leaderboard */}
+          </footer>
+        </section>
         <Leaderboard entries={leaderboard} currentUid={user.uid} />
       </div>
-    </div>
+    </main>
   );
 }

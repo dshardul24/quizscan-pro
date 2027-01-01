@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { GraduationCap, Presentation, ArrowRight } from 'lucide-react';
+import AuthLayout, { PasswordInput } from './AuthLayout';
 import toast from 'react-hot-toast';
 
 export default function Register() {
@@ -14,79 +16,62 @@ export default function Register() {
     if (form.password.length < 6) return toast.error('Password must be at least 6 characters.');
     setLoading(true);
     try {
-      await register(form.name, form.email, form.password, form.role);
-      toast.success('Account created! Welcome to QuizScan Pro 🎉');
+      if (!form.name.trim()) return toast.error('Enter your full name.');
+      await register(form.name.trim(), form.email, form.password, form.role);
+      toast.success('Welcome to QuizScan Pro!');
     } catch (err) {
-      toast.error(err.message.includes('email-already-in-use') ? 'Email already in use.' : err.message);
+      toast.error(err.code === 'auth/email-already-in-use' ? 'This email already has an account. Sign in or use another email.' : err.message);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="auth-layout">
-      <div className="auth-card">
-        <div className="auth-logo">
-          <div className="logo-icon">🎓</div>
-          <h2>Create Account</h2>
-          <p>Join QuizScan Pro today</p>
-        </div>
-
-        <form onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label id="role-label">Choose your role</label>
-            <div className="role-selector" role="group" aria-labelledby="role-label">
-              {['teacher', 'student'].map(r => (
-                <button type="button" aria-pressed={form.role === r}
-                  key={r}
-                  className={`role-option ${form.role === r ? 'selected' : ''}`}
-                  onClick={() => setForm({ ...form, role: r })}
-                >
-                  <div className="role-icon">{r === 'teacher' ? '👨‍🏫' : '🎒'}</div>
-                  <div className="role-label">{r.charAt(0).toUpperCase() + r.slice(1)}</div>
+    <AuthLayout title="Create an account">
+      <form onSubmit={handleSubmit}>
+        <fieldset className="form-group">
+          <legend>Choose your role</legend>
+          <div className="role-selector">
+            {['student', 'teacher'].map(role => {
+              const isTeacher = role === 'teacher';
+              const Icon = isTeacher ? Presentation : GraduationCap;
+              return (
+                <button type="button" aria-pressed={form.role === role} key={role}
+                  className="role-option" onClick={() => setForm({ ...form, role })}>
+                  <Icon size={20} /> {isTeacher ? 'Teacher' : 'Student'}
                 </button>
-              ))}
-            </div>
+              );
+            })}
           </div>
-
+        </fieldset>
+        <div className="form-group">
+          <label htmlFor="register-name">Full name</label>
+          <input id="register-name" maxLength={128} autoComplete="name" className="form-control" type="text" placeholder="Your name"
+            value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
+        </div>
+        <div className="form-group">
+          <label htmlFor="register-email">Email address</label>
+          <input id="register-email" autoComplete="email" className="form-control" type="email" placeholder="you@example.com"
+            value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} required />
+        </div>
+        <div className="form-row">
           <div className="form-group">
-            <label htmlFor="register-name">Full Name</label>
-            <input id="register-name" autoComplete="name" className="form-control" type="text" placeholder="Your name" value={form.name}
-              onChange={e => setForm({ ...form, name: e.target.value })} required />
+            <label htmlFor="register-password">Password</label>
+            <PasswordInput id="register-password" autoComplete="new-password" minLength={6}
+              placeholder="6+ chars" value={form.password}
+              onChange={e => setForm({ ...form, password: e.target.value })} required />
           </div>
-
           <div className="form-group">
-            <label htmlFor="register-email">Email Address</label>
-            <input id="register-email" autoComplete="email" className="form-control" type="email" placeholder="you@example.com" value={form.email}
-              onChange={e => setForm({ ...form, email: e.target.value })} required />
+            <label htmlFor="register-confirm">Confirm password</label>
+            <PasswordInput id="register-confirm" autoComplete="new-password" placeholder="Repeat"
+              value={form.confirm} onChange={e => setForm({ ...form, confirm: e.target.value })} required />
           </div>
-
-          <div className="form-row">
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label htmlFor="register-password">Password</label>
-              <input id="register-password" autoComplete="new-password" className="form-control" type="password" placeholder="••••••••" value={form.password}
-                onChange={e => setForm({ ...form, password: e.target.value })} required />
-            </div>
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label htmlFor="register-confirm">Confirm</label>
-              <input id="register-confirm" autoComplete="new-password" className="form-control" type="password" placeholder="••••••••" value={form.confirm}
-                onChange={e => setForm({ ...form, confirm: e.target.value })} required />
-            </div>
-          </div>
-          <div style={{ marginBottom: '20px' }} />
-
-          <button className="btn btn-primary btn-full btn-lg" type="submit" disabled={loading}>
-            {loading ? <><span className="spinner" /> Creating account...</> : 'Create Account'}
-          </button>
-        </form>
-
-        <div className="divider">or</div>
-
-        <p style={{ textAlign: 'center', fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
-          Already have an account?{' '}
-          <Link to="/login" style={{ color: 'var(--accent)', fontWeight: 600 }}>Sign in</Link>
-        </p>
-      </div>
-    </div>
+        </div>
+        <button className="btn btn-primary btn-full btn-lg" type="submit" disabled={loading}>
+          {loading ? <><span className="spinner" /> Creating account…</> : <>Create account <ArrowRight size={18} /></>}
+        </button>
+      </form>
+      <p className="auth-footer">Already have an account? <Link to="/login">Sign in</Link></p>
+    </AuthLayout>
   );
 }

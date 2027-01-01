@@ -2,14 +2,15 @@ import { useState, useEffect } from 'react';
 import { collection, query, orderBy, onSnapshot } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { useAuth } from '../../context/AuthContext';
+import { PasswordInput } from '../auth/AuthLayout';
 import toast from 'react-hot-toast';
 
 const eventLabel = {
-  login: '🔑 Signed in',
-  logout: '🚪 Signed out',
-  account_created: '🎉 Account created',
-  password_changed: '🔒 Password changed',
-  password_reset_request: '📧 Password reset requested',
+  login: 'Signed in',
+  logout: 'Signed out',
+  account_created: 'Account created',
+  password_changed: 'Password changed',
+  password_reset_request: 'Password reset requested',
 };
 
 export default function Profile() {
@@ -51,81 +52,63 @@ export default function Profile() {
   };
 
   return (
-    <div className="app-page">
-      <div className="page-header">
-        <h1>Profile & Settings</h1>
-        <p>Manage your account and view activity</p>
-      </div>
-
+    <main className="app-page">
+      <header className="page-header"><h1>Account settings</h1></header>
       <div className="split-layout">
-        {/* Account Info */}
-        <div className="card">
-          <div className="section-title">Account Info</div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '24px' }}>
-            <div style={{
-              width: '64px', height: '64px', borderRadius: '50%', flexShrink: 0,
-              background: 'linear-gradient(135deg, var(--accent), var(--accent-2))',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: '1.8rem', fontWeight: '700', color: '#fff',
-            }}>
-              {profile?.name?.charAt(0).toUpperCase()}
+        <div className="profile-info">
+          <section className="card">
+            <h2 className="section-title">Your profile</h2>
+            <div className="profile-identity">
+              <span className="profile-avatar" aria-hidden="true">{profile?.name?.charAt(0).toUpperCase()}</span>
+              <div>
+                <strong>{profile?.name}</strong>
+                <p>{user?.email}</p>
+                <span className={`badge badge-${profile?.role}`}>{profile?.role}</span>
+              </div>
             </div>
-            <div>
-              <div style={{ fontWeight: '700', fontSize: '1.1rem' }}>{profile?.name}</div>
-              <div style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>{user?.email}</div>
-              <span className={`badge badge-${profile?.role}`} style={{ marginTop: '6px' }}>
-                {profile?.role === 'teacher' ? '👨‍🏫 Teacher' : '🎒 Student'}
-              </span>
-            </div>
-          </div>
+          </section>
+          <section className="card">
+            <h2 className="section-title">Account activity</h2>
+            {activity.length === 0 ? <p>No activity yet.</p> : (
+              <ul>
+                {activity.map(a => (
+                  <li key={a.id} className="activity-item">
+                    <span className="activity-dot" aria-hidden="true" />
+                    <div>
+                      <div>{eventLabel[a.event] || a.event}</div>
+                      <div className="act-time">{formatTime(a.timestamp)}</div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </div>
 
-        {/* Change Password */}
-        <div className="card">
-          <div className="section-title">Change Password</div>
+        <section className="card">
+          <h2 className="section-title">Change password</h2>
           <form onSubmit={handleChangePassword}>
             <div className="form-group">
-              <label htmlFor="current-password">Current Password</label>
-              <input id="current-password" autoComplete="current-password" className="form-control" type="password" placeholder="••••••••"
+              <label htmlFor="current-password">Current password</label>
+              <PasswordInput id="current-password" autoComplete="current-password"
                 value={pwForm.current} onChange={e => setPwForm({ ...pwForm, current: e.target.value })} required />
             </div>
             <div className="form-group">
-              <label htmlFor="new-password">New Password</label>
-              <input id="new-password" autoComplete="new-password" className="form-control" type="password" placeholder="••••••••"
+              <label htmlFor="new-password">New password</label>
+              <PasswordInput id="new-password" autoComplete="new-password" placeholder="At least 6 characters" minLength={6}
                 value={pwForm.newPw} onChange={e => setPwForm({ ...pwForm, newPw: e.target.value })} required />
             </div>
             <div className="form-group">
-              <label htmlFor="confirm-password">Confirm New Password</label>
-              <input id="confirm-password" autoComplete="new-password" className="form-control" type="password" placeholder="••••••••"
+              <label htmlFor="confirm-password">Confirm new password</label>
+              <PasswordInput id="confirm-password" autoComplete="new-password"
                 value={pwForm.confirm} onChange={e => setPwForm({ ...pwForm, confirm: e.target.value })} required />
             </div>
             <button className="btn btn-primary btn-full" type="submit" disabled={pwLoading}>
-              {pwLoading ? <><span className="spinner" /> Updating...</> : '🔒 Update Password'}
+              {pwLoading ? <><span className="spinner" /> Updating…</> : 'Update password'}
             </button>
           </form>
-        </div>
+        </section>
       </div>
-
-      {/* Activity Log */}
-      <div className="card" style={{ marginTop: '24px' }}>
-        <div className="section-title">Account Activity</div>
-        {activity.length === 0 ? (
-          <div className="empty-state">
-            <div className="empty-icon">📋</div>
-            <p>No activity yet.</p>
-          </div>
-        ) : (
-          activity.map(a => (
-            <div key={a.id} className="activity-item">
-              <div className="activity-dot" />
-              <div className="activity-content">
-                <div className="act-event">{eventLabel[a.event] || a.event}</div>
-                <div className="act-time">{formatTime(a.timestamp)}</div>
-              </div>
-            </div>
-          ))
-        )}
-      </div>
-    </div>
+    </main>
   );
 }
