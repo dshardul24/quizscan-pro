@@ -41,6 +41,7 @@ export default function CreateQuiz() {
   const [timePerQuestion, setTimePerQuestion] = useState(30);
   const [file, setFile] = useState(null);
   const [scanning, setScanning] = useState(false);
+  const [scanError, setScanError] = useState('');
 
   // Step 2 state
   const [questions, setQuestions] = useState([]);
@@ -51,14 +52,20 @@ export default function CreateQuiz() {
   // ── Step 1: Scan document ──────────────────────────────
   const handleScan = async (e) => {
     e.preventDefault();
-    if (!file) return toast.error('Please select a document.');
+    setScanError('');
+    if (!file) return setScanError('Choose a PDF, JPEG, PNG or WebP file.');
     if (!title.trim()) return toast.error('Please enter a quiz title.');
 
-    const limit = file.type === 'application/pdf' ? 4 : 3;
-    if (file.size > limit * 1024 * 1024) return toast.error('File exceeds ' + limit + ' MB.');
+    const formats = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+    const extension = file.name.split('.').pop().toLowerCase();
+    const type = !file.type || file.type === 'application/octet-stream' ? formats[extension] : file.type;
+    if (!Object.values(formats).includes(type)) return setScanError('Choose a PDF, JPEG, PNG or WebP file. Export Word documents as a PDF first.');
+    const limit = type === 'application/pdf' ? 4 : 3;
+    if (!file.size) return setScanError('The file is empty. Choose a different file.');
+    if (file.size > limit * 1024 * 1024) return setScanError('This file exceeds ' + limit + ' MB. Split the document or choose a smaller file.');
     setScanning(true);
     const fd = new FormData();
-    fd.append('document', file);
+    fd.append('document', file.type === type ? file : file.slice(0, file.size, type), file.name);
     fd.append('questionCount', questionCount);
 
     try {
@@ -74,7 +81,7 @@ export default function CreateQuiz() {
       setStep(2);
       toast.success(`${formatted.length} questions generated`);
     } catch (err) {
-      toast.error(err.message);
+      setScanError(err.name === 'TimeoutError' ? 'Generation timed out. Try fewer questions or a shorter document.' : err.message);
     } finally {
       setScanning(false);
     }
@@ -202,7 +209,7 @@ export default function CreateQuiz() {
                   <span>{file ? 'Choose another file' : 'Text PDF up to 4 MB or JPEG, PNG or WebP up to 3 MB'}</span>
                 </button>
                 <input id="doc-input" ref={fileInput} hidden type="file" accept=".pdf,image/png,image/jpeg,image/webp"
-                  onChange={e => setFile(e.target.files[0])} />
+                  onChange={e => { setScanError(''); setFile(e.target.files[0]); }} />
                 <div className="teacher-count">
                   <label htmlFor="question-count">Questions to generate</label>
                   <output htmlFor="question-count">{questionCount}</output>
@@ -210,6 +217,7 @@ export default function CreateQuiz() {
                     onChange={e => setQuestionCount(Number(e.target.value))} />
                 </div>
                 <p className="teacher-help">{questions.length ? 'Generating again replaces your current questions. ' : ''}Groq processes the file. Leave out student details.</p>
+                {scanError && <p role="alert" className="teacher-scan-error">{scanError}</p>}
               </>
             )}
             <div className="teacher-setup-action">

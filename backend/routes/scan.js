@@ -33,8 +33,15 @@ router.post('/scan', checkRateLimit, upload.single('document'), async (req, res)
     const questions = await scanDocument(filePath, mimeType, questionCount);
     res.json({ questions });
   } catch (err) {
-    const status = [422, 429, 503].includes(err.status) ? err.status : 502;
-    res.status(status).json({ error: err.publicMessage || 'Generation failed. Please retry or choose a shorter document.' });
+    const messages = {
+      413: 'The material is too large for the AI service. Try fewer pages or a smaller image.',
+      429: 'The AI usage limit was reached. Wait a minute or try fewer questions.',
+      503: 'The AI service is unavailable. Try again later or write questions manually.',
+    };
+    const status = [413, 422, 429, 503].includes(err.status) ? err.status : 502;
+    // Provider errors can contain input text or authorization headers.
+    console.warn('Quiz generation failed', { status, type: mimeType, count: questionCount });
+    res.status(status).json({ error: err.publicMessage || messages[status] || 'Generation failed. Try fewer questions or a shorter document.' });
   } finally {
     fs.unlink(filePath, () => {});
   }
