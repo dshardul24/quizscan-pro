@@ -1,3 +1,4 @@
+import DashboardArt from '../../components/DashboardArt';
 import QuizSettings, { useDefaults } from './QuizSettings';
 import { useState, useEffect } from 'react';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
@@ -53,9 +54,10 @@ export default function TeacherDashboard() {
 
   return (
     <main className="app-page">
-      <header className="page-header with-action">
+      <header className="page-header with-action dashboard-welcome">
         <h1>Welcome back{firstName && ', ' + firstName}</h1>
         <CreateLink />
+        <DashboardArt />
       </header>
       <QuizSettings user={user} value={delivery} onChange={setDelivery} />
       {failed || loading ? <LoadState failed={failed} label="your dashboard" /> : (

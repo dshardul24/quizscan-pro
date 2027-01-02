@@ -1,6 +1,6 @@
 import QuizSettings, { useDefaults } from './QuizSettings';
 import { useState, useRef, useEffect } from 'react';
-import { ArrowLeft, ArrowRight, Check, Clock, FileText, GripVertical, PenLine, Plus, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ChevronDown, CircleCheck, Clock, FileText, Info, ListChecks, GripVertical, PenLine, Plus, Trash2, Upload } from 'lucide-react';
 import './teacher.css';
 import { useNavigate } from 'react-router-dom';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
@@ -170,7 +170,6 @@ export default function CreateQuiz() {
       <header className="page-header">
         <h1 ref={heading} tabIndex={-1}>Create quiz</h1>
       </header>
-      <QuizSettings value={delivery} onChange={setDelivery} />
       <ol className="teacher-steps" aria-label="Quiz setup">
         {['Setup', 'Questions', 'Publish'].map((label, i) => (
           <li key={label} aria-current={step === i + 1 ? 'step' : undefined} className={i < step ? 'reached' : ''}>
@@ -178,6 +177,7 @@ export default function CreateQuiz() {
           </li>
         ))}
       </ol>
+      <QuizSettings value={delivery} onChange={setDelivery} />
 
       {step === 1 && (
         <form className="card teacher-setup" onSubmit={manual ? editManually : handleScan}>
@@ -206,7 +206,7 @@ export default function CreateQuiz() {
               </button>
             </div>
             {manual ? (
-              <p className="teacher-help">{questions.length ? 'Continue editing your existing questions.' : 'Write a question, add four choices and mark the correct answer.'}</p>
+              <p className="teacher-help"><Info aria-hidden="true" size={17} />{questions.length ? 'Continue editing your existing questions.' : 'Write a question, add four choices and mark the correct answer.'}</p>
             ) : (
               <>
                 <button id="upload-document" type="button" className="teacher-upload" onClick={() => fileInput.current.click()}>
@@ -222,7 +222,7 @@ export default function CreateQuiz() {
                   <input id="question-count" type="range" min={5} max={50} value={questionCount}
                     onChange={e => setQuestionCount(Number(e.target.value))} />
                 </div>
-                <p className="teacher-help">{questions.length ? 'Generating again replaces your current questions. ' : ''}Long PDFs use excerpts from across the document. Groq processes the material. Leave out student details.</p>
+                <p className="teacher-help"><Info aria-hidden="true" size={17} />{questions.length ? 'Generating again replaces your current questions. ' : ''}Long PDFs use excerpts from across the document. Groq processes the material. Leave out student details.</p>
                 {scanError && <p role="alert" className="teacher-scan-error">{scanError}</p>}
               </>
             )}
@@ -241,7 +241,7 @@ export default function CreateQuiz() {
           <div className="teacher-editor-head">
             <h2 className="section-title">{title}</h2>
             {sampled && <p role="status">Generated from excerpts across the PDF. For detailed coverage of one topic, upload that chapter separately.</p>}
-            <p>Select the letter of the correct answer. Drag the handle to reorder questions.</p>
+            <p className="teacher-help"><Info size={17} aria-hidden="true" /> Select the correct letter for each question. Drag the handle to reorder.</p>
           </div>
           <DragDropContext onDragEnd={onDragEnd}>
             <Droppable droppableId="questions">
@@ -253,7 +253,7 @@ export default function CreateQuiz() {
                         <section ref={provided.innerRef} {...provided.draggableProps} className="card teacher-question">
                           <div className="teacher-question-heading">
                             <span {...provided.dragHandleProps} aria-label={`Move question ${idx + 1}`}><GripVertical size={19} /></span>
-                            <label htmlFor={'question-' + q.id}>Question {idx + 1}</label>
+                            <label htmlFor={'question-' + q.id}>Question {String(idx + 1).padStart(2, '0')}</label>
                             <span><Clock size={15} aria-hidden="true" /> {q.timeSeconds}s</span>
                             <button type="button" aria-label={`Delete question ${idx + 1}`} onClick={() => deleteQuestion(q.id)}>
                               <Trash2 size={17} aria-hidden="true" />
@@ -261,18 +261,19 @@ export default function CreateQuiz() {
                           </div>
                           <textarea id={'question-' + q.id} className="form-control" placeholder="Write your question"
                             value={q.question} onChange={e => updateQuestion(q.id, 'question', e.target.value)} rows={2} />
-                          <div className="teacher-options">
+                          <fieldset className="teacher-options">
+                            <legend>Answer choices</legend>
                             {q.options.map((opt, i) => (
                               <div key={i} className={q.correctAnswer === i ? 'chosen' : ''}>
                                 <button type="button" aria-pressed={q.correctAnswer === i}
                                   onClick={() => updateQuestion(q.id, 'correctAnswer', i)}
                                   aria-label={`Mark ${LETTERS[i]} correct for question ${idx + 1}`}>{LETTERS[i]}</button>
-                                <input aria-label={`Question ${idx + 1} option ${LETTERS[i]}`}
+                                <textarea rows={1} aria-label={`Question ${idx + 1} option ${LETTERS[i]}`}
                                   placeholder={`Option ${LETTERS[i]}`} value={opt} onChange={e => updateOption(q.id, i, e.target.value)} />
-                                {q.correctAnswer === i && <Check size={18} aria-label="Correct" />}
+                                {q.correctAnswer === i && <span className="teacher-correct"><CircleCheck size={18} aria-label="Correct" /><span>Correct</span></span>}
                               </div>
                             ))}
-                          </div>
+                          </fieldset>
                         </section>
                       )}
                     </Draggable>
@@ -300,7 +301,28 @@ export default function CreateQuiz() {
             <div><dt>Time per question</dt><dd>{timePerQuestion} sec</dd></div>
             <div><dt>Total time</dt><dd>{Math.floor(totalTime / 60) || ''}{totalTime >= 60 && ' min '}{totalTime % 60 ? totalTime % 60 + ' sec' : ''}</dd></div>
           </dl>
-          <p>Publishing opens the quiz immediately. Share the six-character code from My quizzes with your students.</p>
+          <div className="teacher-preview">
+            <h3><ListChecks size={20} aria-hidden="true" /> Answer key</h3>
+            {questions.map((question, number) => (
+              <details key={question.id}>
+                <summary>
+                  <span>{String(number + 1).padStart(2, '0')}</span>
+                  <strong>{question.question}</strong>
+                  <span className="teacher-correct"><CircleCheck size={17} aria-label="Correct answer" />{LETTERS[question.correctAnswer]}</span>
+                  <ChevronDown size={18} aria-hidden="true" />
+                </summary>
+                <ol type="A">
+                  {question.options.map((answer, i) => (
+                    <li key={i} className={i === question.correctAnswer ? 'chosen' : ''}>
+                      {answer}
+                      {i === question.correctAnswer && <CircleCheck size={17} aria-label="Correct" />}
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            ))}
+          </div>
+          <p className="teacher-help"><Info size={17} aria-hidden="true" /> Publishing opens the quiz immediately. Share the six-character code from My quizzes with your students.</p>
           <div className="teacher-actions teacher-step-actions">
             <button className="btn btn-secondary" disabled={publishing} onClick={() => setStep(2)}>
               <ArrowLeft size={16} aria-hidden="true" /> Edit questions

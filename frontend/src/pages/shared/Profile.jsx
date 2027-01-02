@@ -3,6 +3,8 @@ import { collection, query, orderBy, onSnapshot } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { useAuth } from '../../context/AuthContext';
 import { PasswordInput } from '../auth/AuthLayout';
+import { UserRound, History, ShieldCheck, SunMoon, Info } from 'lucide-react';
+import DisplayMode from '../../components/DisplayMode';
 import toast from 'react-hot-toast';
 
 const eventLabel = {
@@ -52,12 +54,12 @@ export default function Profile() {
   };
 
   return (
-    <main className="app-page">
+    <main className="app-page account-page">
       <header className="page-header"><h1>Account settings</h1></header>
       <div className="split-layout">
         <div className="profile-info">
           <section className="card">
-            <h2 className="section-title">Your profile</h2>
+            <h2 className="section-title"><UserRound size={21} aria-hidden="true" /> Your profile</h2>
             <div className="profile-identity">
               <span className="profile-avatar" aria-hidden="true">{profile?.name?.charAt(0).toUpperCase()}</span>
               <div>
@@ -68,7 +70,12 @@ export default function Profile() {
             </div>
           </section>
           <section className="card">
-            <h2 className="section-title">Account activity</h2>
+            <h2 className="section-title"><SunMoon size={21} aria-hidden="true" /> Display mode</h2>
+            <DisplayMode expanded />
+            <p className="display-info"><Info size={16} aria-hidden="true" />System follows your device. Your preference is saved in this browser.</p>
+          </section>
+          <section className="card">
+            <h2 className="section-title"><History size={21} aria-hidden="true" /> Account activity</h2>
             {activity.length === 0 ? <p>No activity yet.</p> : (
               <ul>
                 {activity.map(a => (
@@ -86,7 +93,7 @@ export default function Profile() {
         </div>
 
         <section className="card">
-          <h2 className="section-title">Change password</h2>
+          <h2 className="section-title"><ShieldCheck size={21} aria-hidden="true" /> Change password</h2>
           <form onSubmit={handleChangePassword}>
             <div className="form-group">
               <label htmlFor="current-password">Current password</label>

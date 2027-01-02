@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ClipboardList, Copy, Plus } from 'lucide-react';
+import { ChartColumn, CircleStop, ClipboardList, Copy, Plus, Radio } from 'lucide-react';
 import toast from 'react-hot-toast';
 import './teacher.css';
 
@@ -63,13 +63,13 @@ export function QuizList({ quizzes, setStatus, pending }) {
               <td className="row-actions">
                 <div className="quiz-actions teacher-actions">
                   {(!setStatus || q.status === 'active') &&
-                    <Link className="btn btn-quiet btn-sm" to={`/teacher/monitor/${q.id}`}>Monitor</Link>}
+                    <Link className="btn btn-quiet btn-sm" to={`/teacher/monitor/${q.id}`}><Radio size={16} aria-hidden="true" /> Monitor</Link>}
                   {(!setStatus || q.status === 'closed') &&
-                    <Link className="btn btn-quiet btn-sm" to={`/teacher/results/${q.id}`}>Results</Link>}
+                    <Link className="btn btn-quiet btn-sm" to={`/teacher/results/${q.id}`}><ChartColumn size={16} aria-hidden="true" /> Results</Link>}
                   {setStatus && q.status === 'draft' &&
                     <button className="btn btn-secondary btn-sm" disabled={!!pending} onClick={() => setStatus(q.id, 'active')}>Activate</button>}
                   {setStatus && q.status === 'active' &&
-                    <button className="btn btn-quiet btn-sm teacher-close" disabled={!!pending} onClick={() => setStatus(q.id, 'closed')}>Close quiz</button>}
+                    <button className="btn btn-quiet btn-sm teacher-close" disabled={!!pending} onClick={() => setStatus(q.id, 'closed')}><CircleStop size={16} aria-hidden="true" /> Close quiz</button>}
                 </div>
               </td>
             </tr>

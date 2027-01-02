@@ -3,7 +3,8 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import NotificationBell from './NotificationBell';
 import Brand from './Brand';
-import { LogOut, Menu, X } from 'lucide-react';
+import DisplayMode from './DisplayMode';
+import { LogOut, Menu, X, CircleUserRound, LayoutDashboard, FilePlus2, NotebookTabs, MessagesSquare, KeyRound, ChartColumn } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function Navbar() {
@@ -36,16 +37,16 @@ export default function Navbar() {
   };
 
   const teacherLinks = [
-    { to: '/teacher', label: 'Dashboard' },
-    { to: '/teacher/create-quiz', label: 'Create quiz' },
-    { to: '/teacher/quizzes', label: 'My quizzes' },
-    { to: '/teacher/chat', label: 'AI chat' },
+    { to: '/teacher', label: 'Dashboard', Icon: LayoutDashboard },
+    { to: '/teacher/create-quiz', label: 'Create quiz', Icon: FilePlus2 },
+    { to: '/teacher/quizzes', label: 'My quizzes', Icon: NotebookTabs },
+    { to: '/teacher/chat', label: 'AI chat', Icon: MessagesSquare },
   ];
 
   const studentLinks = [
-    { to: '/student', label: 'Dashboard' },
-    { to: '/student/join', label: 'Join quiz' },
-    { to: '/student/results', label: 'My results' },
+    { to: '/student', label: 'Dashboard', Icon: LayoutDashboard },
+    { to: '/student/join', label: 'Join quiz', Icon: KeyRound },
+    { to: '/student/results', label: 'My results', Icon: ChartColumn },
   ];
 
   const links = isTeacher ? teacherLinks : studentLinks;
@@ -74,17 +75,18 @@ export default function Navbar() {
               end={l.to === '/teacher' || l.to === '/student'}
               className={({ isActive }) => isActive ? 'active' : ''}
             >
-              {l.label}
+              <l.Icon size={18} aria-hidden="true" /> {l.label}
             </NavLink>
           ))}
           <button className="btn btn-secondary" onClick={handleLogout}><LogOut size={17}/> Sign out</button>
         </div>
 
         <div className="navbar-right">
+          <DisplayMode />
           <NotificationBell />
 
           <NavLink to="/profile" className="nav-avatar" title="Profile & Settings" aria-label="Profile and settings">
-            {profile?.name?.charAt(0).toUpperCase() || '?'}
+            <CircleUserRound size={23} aria-hidden="true" />
           </NavLink>
 
           <button className="btn btn-quiet btn-sm" onClick={handleLogout}>

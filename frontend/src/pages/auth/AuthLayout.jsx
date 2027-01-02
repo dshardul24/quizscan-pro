@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
+import DisplayMode from '../../components/DisplayMode';
 import Brand from '../../components/Brand';
 import study from '../../assets/study.jpg';
 
@@ -23,7 +24,7 @@ export default function AuthLayout({ title, intro, children }) {
       <div className="auth-sheet">
         <div className="auth-content">
           <div className="auth-card">
-            <Brand />
+            <div className="auth-masthead"><Brand /><DisplayMode /></div>
             <h1>{title}</h1>
             {intro && <p className="auth-intro">{intro}</p>}
             {children}

@@ -2,7 +2,7 @@
   align-self: start;
   min-width: 0;
   border: 1px solid var(--border);
-  background: white;
+  background: var(--bg-card);
   border-radius: 16px;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -19,7 +19,7 @@
   padding: 20px;
   border-bottom: 1px solid var(--border);
 }
-.live-board header > svg { color: #a4671d; flex-shrink: 0; }
+.live-board header > svg { color: var(--warning); flex-shrink: 0; }
 .live-board h2 { font: inherit; font-size: 1.04rem; font-weight: 650; letter-spacing: -0.02em; }
 .live-board-status {
   font-size: .8rem;
@@ -34,7 +34,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #23805c;
+  background: var(--accent);
 }
 .live-board ol {
   list-style: none;
@@ -48,8 +48,8 @@
   font-size: .9rem;
 }
 .live-board li.is-me {
-  background: #e9f5ed;
-  color: #12553f;
+  background: var(--accent-glow);
+  color: var(--accent);
 }
 .live-board-rank {
   width: 1.25em;
@@ -59,8 +59,8 @@
   text-align: center;
 }
 .live-board-avatar {
-  background: #f4e7d9;
-  color: #864618;
+  background: color-mix(in srgb, #e5a533 16%, var(--bg-card));
+  color: var(--warning);
   display: grid;
   place-items: center;
   width: 2rem;
@@ -70,8 +70,8 @@
   font-size: .76rem;
   font-weight: 700;
 }
-.live-board li:nth-child(even) .live-board-avatar { background: #e4edf5; color: #385472; }
-.live-board li.is-me .live-board-avatar { color: #fff; background: var(--accent); }
+.live-board li:nth-child(even) .live-board-avatar { background: var(--bg-surface); color: var(--text-secondary); }
+.live-board li.is-me .live-board-avatar { color: #fff; background: var(--accent-fill); }
 .live-board-name { font-weight: 600; }
 .live-board-score { margin-left: auto; font-weight: 700; white-space: nowrap; }
 .live-board small { font-weight: 500; font-size: .82rem; color: var(--text-secondary); }

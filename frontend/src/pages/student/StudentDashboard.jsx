@@ -1,3 +1,4 @@
+import DashboardArt from '../../components/DashboardArt';
 import { ArrowRight, ChartColumn, ClipboardList, KeyRound, MessageSquare, Trophy } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -14,11 +15,12 @@ export default function StudentDashboard() {
 
   return (
     <main className="app-page">
-      <header className="page-header with-action">
+      <header className="page-header with-action dashboard-welcome">
         <h1>Welcome back{firstName && ', ' + firstName}</h1>
         <Link className="btn btn-primary" to="/student/join">
           <KeyRound size={18} aria-hidden="true" /> Join quiz
         </Link>
+        <DashboardArt />
       </header>
 
       <dl className="stats-grid">
@@ -48,14 +50,14 @@ export default function StudentDashboard() {
         </p>
       ) : recent.length === 0 ? (
         <div className="empty-state">
-          <ClipboardList size={32} aria-hidden="true" />
+          <ClipboardList className="empty-icon" size={32} aria-hidden="true" />
           <h3>No quizzes yet</h3>
           <p>Use a code from your teacher to join your first quiz.</p>
         </div>
       ) : (
         <div className="table-wrapper">
           <table className="data-table dashboard-table" aria-label="Recent results">
-            <thead><tr><th>Quiz</th><th>Points</th><th>Score</th><th>Feedback</th></tr></thead>
+            <thead><tr><th>Quiz</th><th>Points</th><th>Score</th><th>Review</th></tr></thead>
             <tbody>
               {recent.map(s => {
                 const score = Math.round(percentage(s)) + '%';
@@ -68,13 +70,11 @@ export default function StudentDashboard() {
                         <span aria-hidden="true" style={{ '--score': score }} />{score}
                       </div>
                     </td>
-                    <td data-label="Feedback">
-                      {s.feedback ? (
-                        <Link to="/student/results" state={{ submissionId: s.id }}
-                          className="student-feedback-link" aria-label={'Read feedback for ' + s.quizTitle}>
-                          Read <ArrowRight size={15} aria-hidden="true" />
-                        </Link>
-                      ) : 'Pending'}
+                    <td data-label="Review">
+                      <Link to="/student/results" state={{ submissionId: s.id }}
+                        className="student-feedback-link" aria-label={'Review answers and feedback for ' + s.quizTitle}>
+                        {s.feedback ? 'Answers & feedback' : 'Answers'} <ArrowRight size={15} aria-hidden="true" />
+                      </Link>
                     </td>
                   </tr>
                 );

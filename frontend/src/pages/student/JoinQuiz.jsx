@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Ticket, Info } from 'lucide-react';
 import { api } from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
@@ -32,6 +32,7 @@ export default function JoinQuiz() {
     <main className="app-page">
       <form onSubmit={handleJoin} className="student-join student-paper">
         <div className="page-header">
+          <span className="student-ticket"><Ticket size={26} aria-hidden="true" /></span>
           <h1>Join a quiz</h1>
           <p id="join-help">Enter the six-character code from your teacher.</p>
         </div>
@@ -61,6 +62,7 @@ export default function JoinQuiz() {
         <button className="btn btn-primary" type="submit" disabled={loading}>
           {loading ? 'Finding quiz…' : <>Join quiz <ArrowRight size={18} aria-hidden="true" /></>}
         </button>
+        <p className="student-join-note"><Info size={16} aria-hidden="true" /> The timer starts when you join.</p>
       </form>
     </main>
   );

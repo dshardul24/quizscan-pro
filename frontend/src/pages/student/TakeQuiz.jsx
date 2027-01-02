@@ -6,7 +6,8 @@ import { useAuth } from '../../context/AuthContext';
 import { useQuizRoom } from '../../context/useQuizRoom';
 import { useParams, useNavigate } from 'react-router-dom';
 import Leaderboard from '../../components/Leaderboard';
-import { ArrowRight, Check, CircleCheck, CircleMinus, CircleX, Clock3, LockKeyhole, Send } from 'lucide-react';
+import { AnswerList } from '../shared/AnswerReview';
+import { ArrowLeft, ArrowRight, Check, CircleCheck, Timer, Info, LockKeyhole, Send } from 'lucide-react';
 import './student.css';
 
 const LETTERS = ['A', 'B', 'C', 'D'];
@@ -26,6 +27,7 @@ function Attempt({ quizId }) {
   const times = useRef([]);
   const deadline = useRef(0);
   const [pending, setPending] = useState(false);
+  const [savingChoice, setSavingChoice] = useState(null);
   function restore(progress) {
     if (!progress) return;
     times.current = progress.times;
@@ -78,6 +80,7 @@ function Attempt({ quizId }) {
     if (closed.current || busy.current) return;
     busy.current = true;
     setPending(true);
+    setSavingChoice(choice ?? null);
     setError('');
     const finish = move === 1 && current === quiz.questions.length - 1;
     try {
@@ -91,7 +94,7 @@ function Attempt({ quizId }) {
     } catch (err) {
       busy.current = false;
       setError(err.message + ' Reload to resume from your last saved answer.');
-    } finally { setPending(false); }
+    } finally { setPending(false); setSavingChoice(null); }
   }, [current, quiz, quizId, user, submit]);
 
   function handleNextQuestion() { save(1); }
@@ -115,6 +118,15 @@ function Attempt({ quizId }) {
 
   const heading = useRef(null);
   const nextButton = useRef(null);
+  const keyboardChoice = useRef(null);
+  useEffect(() => {
+    if (!pending && phase === 'quiz' && keyboardChoice.current != null) {
+      const button = keyboardChoice.current;
+      keyboardChoice.current = null;
+      if (!error && quiz.lockAnswers) nextButton.current?.focus();
+      else button.focus();
+    }
+  }, [pending, phase, quiz, error]);
   useEffect(() => {
     if (phase === 'quiz' || phase === 'done') {
       window.scrollTo({ top: 0, behavior: 'instant' });
@@ -161,25 +173,7 @@ function Attempt({ quizId }) {
               <strong>{pct}%</strong>
             </div>
             <h2 className="student-review-title">Answer review</h2>
-            <ol className="student-review">
-              {quiz.questions.map((q, i) => {
-                const selected = result.answers[i];
-                const correct = result.correctAnswers[i];
-                const right = selected === correct;
-                const Icon = right ? CircleCheck : selected == null ? CircleMinus : CircleX;
-                return (
-                  <li key={i}>
-                    <Icon size={20} aria-label={right ? 'Correct' : selected == null ? 'Skipped' : 'Incorrect'}
-                      className={right ? 'is-right' : 'is-wrong'} />
-                    <div>
-                      <h3>{i + 1}. {q.question}</h3>
-                      <p>{selected == null ? 'Not answered' : <>You chose <strong>{q.options[selected]}</strong></>}</p>
-                      <p className="is-right">Teacher answer <strong>{q.options[correct]}</strong></p>
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
+            <AnswerList submission={result} questions={quiz.questions} />
           </section>
           <Leaderboard entries={leaderboard} currentUid={user.uid} />
         </div>
@@ -191,59 +185,68 @@ function Attempt({ quizId }) {
   const count = quiz.questions.length;
   const last = current + 1 === count;
   const answered = answers[current] !== undefined;
-  const previousAnswers = Object.keys(answers).filter(i => Number(i) < current).length;
+  const answeredCount = Object.keys(answers).length;
+  const skipped = current - Object.keys(answers).filter(i => Number(i) < current).length;
+  const StateIcon = !timeLeft ? Timer : quiz.lockAnswers ? LockKeyhole : answered ? CircleCheck : Info;
   return (
     <main className="app-page student-attempt">
       <div className="student-columns">
         <section className="student-paper" aria-label={quiz.title}>
           <header className="student-quiz-meta">
-            <div>
-              <p className="student-quiz-title">{quiz.title}</p>
-              <p className="student-counter">Question {current + 1} of {count}</p>
-            </div>
+            <p className="student-quiz-title">{quiz.title}</p>
             <div role="timer" aria-label="Time remaining"
               className={timeLeft <= 10 ? 'student-clock urgent' : 'student-clock'}>
-              <Clock3 size={19} aria-hidden="true" />
+              <Timer size={19} aria-hidden="true" />
               {Math.floor(timeLeft / 60)}:{String(timeLeft % 60).padStart(2, '0')}
             </div>
           </header>
-          <div className="student-progress" role="img"
-            aria-label={`${previousAnswers} previous questions answered, ${current - previousAnswers} skipped`}>
+          <div className="student-counter">
+            <strong>Question {current + 1} of {count}</strong>
+            <span>{answeredCount} answered{skipped > 0 && <em> · {skipped} skipped</em>}</span>
+          </div>
+          <div className="student-progress" aria-hidden="true">
             {quiz.questions.map((_, i) => (
-              <span key={i} className={i === current ? 'here' : i > current ? '' : answers[i] === undefined ? 'skipped' : 'finished'} />
+              <span key={i} className={i === current ? 'here' : answers[i] != null ? 'finished' : i < current ? 'skipped' : ''} />
             ))}
           </div>
           <h1 className="student-prompt" ref={heading} tabIndex={-1} aria-describedby="answer-hint">{q.question}</h1>
-          <div className="student-choices">
+          <div className="student-guidance" id="answer-hint">
+            <Info size={16} aria-hidden="true" />
+            <span>{quiz.lockAnswers ? 'Your first choice is final.' : 'Choose one answer. You can change it.'}
+              {count > 1 && (quiz.allowBack ? ' You can go back.' : ' You can’t go back.')}</span>
+          </div>
+          <div className="student-choices" role="group" aria-label="Answer choices">
             {q.options.map((option, i) => (
-              <button key={i} className={answers[current] === i ? 'option-btn selected' : 'option-btn'}
-                aria-pressed={answers[current] === i} disabled={pending || !timeLeft || (quiz.lockAnswers && answered)}
+              <button key={i} className={(savingChoice ?? answers[current]) === i ? 'option-btn selected' : 'option-btn'}
+                aria-pressed={(savingChoice ?? answers[current]) === i} disabled={pending || !timeLeft || (quiz.lockAnswers && answered)}
                 onClick={event => {
                   if (Date.now() >= deadline.current) return;
+                  if (event.detail === 0) keyboardChoice.current = event.currentTarget;
                   save(0, i);
-                  if (quiz.lockAnswers && event.detail === 0) requestAnimationFrame(() => nextButton.current?.focus());
                 }}>
                 <span className="student-letter">{LETTERS[i]}</span>
-                <span>{option}</span>
-                {answers[current] === i && <Check size={18} aria-hidden="true" />}
+                <span className="student-option-text">{option}</span>
+                <span className="student-choice-marker" aria-hidden="true">
+                  {(savingChoice ?? answers[current]) === i && <Check size={15} />}
+                </span>
               </button>
             ))}
           </div>
           {error && <p role="alert">{error}</p>}
           <footer className="student-quiz-controls quiz-next">
-            <p id="answer-hint" role="status">
-              {quiz.lockAnswers && <LockKeyhole size={15} aria-hidden="true" />}
-              {pending ? 'Saving...' : !timeLeft ? 'Time expired.' : quiz.lockAnswers
-                ? answered ? 'Answer locked in' : 'Your first choice is final.'
-                : 'You can change your answer.'}
-              {quiz.allowBack ? ' Backtracking allowed.' : ' Forward only.'}
+            <p role="status">
+              <StateIcon size={17} aria-hidden="true" />
+              {pending ? 'Saving…' : !timeLeft ? 'Time expired' : answered
+                ? quiz.lockAnswers ? 'Answer locked' : 'Answer saved'
+                : 'No answer yet'}
             </p>
             <div className="student-advance">
               {quiz.allowBack && current > 0 && <button type="button" className="btn btn-secondary"
-                disabled={pending} onClick={() => save(-1)}>Previous</button>}
-              <button ref={nextButton} type="button" className="btn btn-primary"
+                disabled={pending} onClick={() => save(-1)}><ArrowLeft size={17} aria-hidden="true" /> Previous</button>}
+              <button ref={nextButton} type="button" className={answered ? 'btn btn-primary' : 'btn btn-secondary'}
                 disabled={pending} onClick={handleNextQuestion}>
-                {!answered ? last ? "Skip and submit" : "Skip" : last ? <>Submit quiz <Send size={17} aria-hidden="true" /></> : <>Next question <ArrowRight size={18} aria-hidden="true" /></>}
+                {last ? <>{answered ? 'Submit quiz' : 'Skip and submit'} <Send size={17} aria-hidden="true" /></>
+                  : <>{answered ? 'Next question' : 'Skip question'} <ArrowRight size={18} aria-hidden="true" /></>}
               </button>
             </div>
           </footer>
