@@ -31,7 +31,8 @@ export default function ChatBot() {
     setMessages(m => [...m, { role: 'user', text: userMsg }]);
     setLoading(true);
     try {
-      const data = await api(user, 'chat', { message: userMsg });
+      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const data = await api(user, 'chat', { message: userMsg, timeZone });
       setMessages(m => [...m, { role: 'bot', text: data.reply }]);
     } catch (err) {
       setMessages(m => [...m, { role: 'error', text: err.message }]);
@@ -82,7 +83,7 @@ export default function ChatBot() {
           </button>
         </form>
       </div>
-      <p className="teacher-note">Messages go to Groq. Leave out student details and check answers before sharing.</p>
+      <p className="teacher-note">No live search. AI answers can be wrong. Check facts before sharing and leave student details out of messages sent to Groq.</p>
     </main>
   );
 }

@@ -1,5 +1,5 @@
 const express = require('express');
-const { getGroq, modelOptions } = require('../config/groq');
+const { answerChat } = require('../services/teachingAssistant');
 
 const router = express.Router();
 
@@ -12,13 +12,8 @@ router.post('/chat', checkRateLimit, async (req, res) => {
   const { message } = req.body || {};
   if (typeof message !== 'string' || !message.trim() || message.length > 8000) return res.status(400).json({ error: 'Message is required.' });
   try {
-    const completion = await getGroq().chat.completions.create({
-      messages: [{ role: 'user', content: message }],
-      ...modelOptions(),
-    });
-
-    const text = completion.choices[0]?.message?.content || '';
-    return res.json({ reply: text });
+    const reply = await answerChat(message, req.body.timeZone);
+    return res.json({ reply });
   } catch (err) {
     if (err.status === 429) {
       return res.status(429).json({
