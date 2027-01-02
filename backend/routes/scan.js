@@ -30,11 +30,12 @@ router.post('/scan', checkRateLimit, upload.single('document'), async (req, res)
 
   try {
     if (!Number.isInteger(questionCount) || questionCount < 1 || questionCount > 50) return res.status(400).json({ error: 'Choose between 1 and 50 questions.' });
-    const questions = await scanDocument(filePath, mimeType, questionCount);
-    res.json({ questions });
+    res.json(await scanDocument(filePath, mimeType, questionCount));
   } catch (err) {
     const messages = {
-      413: 'The material is too large for the AI service. Try fewer pages or a smaller image.',
+      413: mimeType === 'application/pdf'
+        ? 'The AI service rejected even a smaller excerpt. Try fewer questions or a shorter chapter.'
+        : 'The image exceeds the AI service limit. Try cropping it to the relevant section.',
       429: 'The AI usage limit was reached. Wait a minute or try fewer questions.',
       503: 'The AI service is unavailable. Try again later or write questions manually.',
     };

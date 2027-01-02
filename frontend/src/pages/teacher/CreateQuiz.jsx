@@ -42,6 +42,7 @@ export default function CreateQuiz() {
   const [file, setFile] = useState(null);
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState('');
+  const [sampled, setSampled] = useState(false);
 
   // Step 2 state
   const [questions, setQuestions] = useState([]);
@@ -70,6 +71,7 @@ export default function CreateQuiz() {
 
     try {
       const data = await api(user, 'scan', fd);
+      setSampled(Boolean(data.sampled));
       const formatted = data.questions.map((q, i) => ({
         id: `${Date.now()}-${i}`,
         question: q.question,
@@ -216,7 +218,7 @@ export default function CreateQuiz() {
                   <input id="question-count" type="range" min={5} max={50} value={questionCount}
                     onChange={e => setQuestionCount(Number(e.target.value))} />
                 </div>
-                <p className="teacher-help">{questions.length ? 'Generating again replaces your current questions. ' : ''}Groq processes the file. Leave out student details.</p>
+                <p className="teacher-help">{questions.length ? 'Generating again replaces your current questions. ' : ''}Long PDFs use excerpts from across the document. Groq processes the material. Leave out student details.</p>
                 {scanError && <p role="alert" className="teacher-scan-error">{scanError}</p>}
               </>
             )}
@@ -234,6 +236,7 @@ export default function CreateQuiz() {
         <>
           <div className="teacher-editor-head">
             <h2 className="section-title">{title}</h2>
+            {sampled && <p role="status">Generated from excerpts across the PDF. For detailed coverage of one topic, upload that chapter separately.</p>}
             <p>Select the letter of the correct answer. Drag the handle to reorder questions.</p>
           </div>
           <DragDropContext onDragEnd={onDragEnd}>

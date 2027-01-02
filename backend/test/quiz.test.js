@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { grade, saveAttempt } = require('../routes/quizzes');
-const { scanDocument, validateQuestions } = require('../services/scanService');
+const { scanDocument, validateQuestions, selectMaterial } = require('../services/scanService');
 const { EventEmitter } = require('node:events');
 const handlers = require('../socket/socketHandlers');
 const { modelOptions } = require('../config/groq');
@@ -82,7 +82,20 @@ test('the PDF scanner extracts study material before calling the model', async (
     assert.match(messages[0].content, /A hexagon has six sides/);
     return { choices: [{ message: { content: JSON.stringify(generated) } }] };
   } } } };
-  assert.deepEqual(await scanDocument(file, 'application/pdf', 1, client), generated);
+  assert.deepEqual(await scanDocument(file, 'application/pdf', 1, client), { questions: generated, sampled: false });
+});
+
+test('long PDFs share the byte budget across pages without splitting Unicode', () => {
+  const pages = Array.from({ length: 27 }, (_, i) => ({ text: 'Page ' + i + ': ' + 'अभ्यास '.repeat(200) }));
+  const { text, sampled } = selectMaterial(pages, 5500);
+  assert.equal(sampled, true);
+  assert.ok(Buffer.byteLength(text) <= 5500);
+  assert.equal(text.includes('\uFFFD'), false);
+  for (let i = 0; i < pages.length; i++) assert.ok(text.includes('Page ' + i + ':'));
+  const smaller = selectMaterial(pages, 1200);
+  assert.ok(smaller.text.includes('Page 0:') && smaller.text.includes('Page 26:'));
+  assert.ok(Buffer.byteLength(smaller.text) <= 1200);
+  assert.throws(() => selectMaterial([{ text: '  ' }], 500), /No text/);
 });
 
 test('image input uses a multimodal message and validates its answer', async () => {
@@ -92,7 +105,7 @@ test('image input uses a multimodal message and validates its answer', async () 
     return { choices: [{ message: { content: JSON.stringify(generated) } }] };
   } } } };
   const file = require('node:path').join(__dirname, '../../frontend/src/assets/hero.png');
-  assert.deepEqual(await scanDocument(file, 'image/png', 1, client), generated);
+  assert.deepEqual(await scanDocument(file, 'image/png', 1, client), { questions: generated, sampled: false });
 });
 
 test('late teacher receives a board, scores update, and changing rooms removes old membership', async () => {
