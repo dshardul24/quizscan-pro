@@ -70,7 +70,68 @@ router.get('/:id/board', requireRole(), async (req, res) => {
   res.json({ entries: visibleEntries(players, req.user), closed: quiz.status !== 'active' });
 });
 
+function settings(value) {
+  return { lockAnswers: value?.lockAnswers !== false, allowBack: value?.allowBack === true };
+}
+
+router.get('/defaults/mine', requireRole('teacher'), async (req, res) => {
+  const saved = await database().collection('quizDefaults').doc(req.user.uid).get();
+  res.json(settings(saved.data()));
+});
+router.post('/defaults/mine', requireRole('teacher'), async (req, res) => {
+  const value = settings(req.body);
+  await database().collection('quizDefaults').doc(req.user.uid).set(value);
+  res.json(value);
+});
+
 router.use(requireRole('student'));
+router.get('/:id/review', async (req, res) => {
+  const { id } = req.params;
+  if (!validId(id)) throw invalid(400, 'Invalid submission.');
+  const db = database();
+  const attempt = (await db.collection('submissions').doc(id).get()).data();
+  if (attempt?.studentUid !== req.user.uid) throw invalid(403, 'Review unavailable.');
+  const quiz = (await db.collection('quizzes').doc(attempt.quizId).get()).data();
+  if (!quiz) throw invalid(404, 'Quiz unavailable.');
+  res.json({ questions: quiz.questions.map(({ question, options }) => ({ question, options })) });
+});
+
+// The quiz creation rules allow a fixed set of fields. Store delivery options
+// once, with the first question, and only expose normalized booleans.
+const delivery = quiz => settings(quiz.questions[0].delivery);
+function advance(quiz, progress = {}, { index, choice, move = 0, remaining }) {
+  const { lockAnswers, allowBack } = delivery(quiz);
+  const current = progress.current ?? 0;
+  const answers = [...(progress.answers || quiz.questions.map(() => null))];
+  if (index !== current || ![0, 1, -1].includes(move) || (move < 0 && !allowBack) ||
+      current + move < 0 || current + move >= answers.length) throw invalid(409, 'Reload to resume your quiz.');
+  const times = [...(progress.times || quiz.questions.map(q => (q.timeSeconds || 30) * 1000))];
+  if (choice !== undefined) {
+    if (!times[current]) throw invalid(409, 'Time expired.');
+    if (!Number.isInteger(choice) || choice < 0 || choice > 3) throw invalid(400, 'Invalid choice.');
+    if (lockAnswers && answers[current] != null && answers[current] !== choice)
+      throw invalid(409, 'Answer locked. Reload to resume.');
+    answers[current] = choice;
+  }
+  if (Number.isInteger(remaining)) times[current] = Math.max(0, Math.min(times[current], remaining));
+  return { current: current + move, answers, times };
+}
+
+router.post('/:id/progress', async (req, res) => {
+  const { id } = req.params;
+  if (!validId(id)) throw invalid(400, 'Invalid quiz.');
+  const db = database();
+  const ref = membership(db, id, req.user.uid);
+  const progress = await db.runTransaction(async tx => {
+    const joined = (await tx.get(ref)).data();
+    if (!joined || joined.attemptId) throw invalid(403, 'Quiz unavailable.');
+    const quiz = activeQuiz(await tx.get(db.collection('quizzes').doc(id)));
+    const next = advance(quiz, joined.progress, req.body || {});
+    tx.update(ref, { progress: next });
+    return next;
+  });
+  res.json(progress);
+});
 router.post('/join', joinLimit, async (req, res) => {
   const code = req.body?.code;
   if (typeof code !== 'string' || !/^[A-Z0-9]{6}$/.test(code)) throw invalid(400, 'Invalid quiz code.');
@@ -98,7 +159,7 @@ router.get('/:id', async (req, res) => {
   if (!participant.exists || participant.data().attemptId) throw invalid(403, 'Join an unfinished quiz by code.');
   const quiz = activeQuiz(await database().collection('quizzes').doc(req.params.id).get());
   res.json({
-    title: quiz.title,
+    title: quiz.title, ...delivery(quiz), progress: participant.data().progress,
     questions: quiz.questions.map(({ question, options, timeSeconds }) => ({ question, options, timeSeconds })),
   });
 });
@@ -118,6 +179,11 @@ async function saveAttempt(db, quizId, student, { attemptId, answers }) {
       return { score: saved.score, totalPossible: saved.totalPossible, answers: saved.answers, correctAnswers: saved.correctAnswers };
     }
     const quiz = activeQuiz(await tx.get(db.collection('quizzes').doc(quizId)));
+    const progress = joined.data().progress;
+    if (progress || quiz.questions[0].delivery) {
+      if (progress?.current !== quiz.questions.length - 1) throw invalid(409, 'Finish the quiz first.');
+      answers = progress.answers;
+    }
     const result = grade(quiz.questions, answers);
     tx.update(participant, { attemptId });
     tx.set(board(db, quizId), { players: {
@@ -141,4 +207,4 @@ router.use((error, req, res, next) => {
   res.status(error.publicMessage ? error.status : 500).json({ error: error.publicMessage || 'Unable to load or save this quiz. Please retry.' });
 });
 
-module.exports = { router, grade, saveAttempt, visibleEntries };
+module.exports = { router, advance, grade, saveAttempt, visibleEntries };

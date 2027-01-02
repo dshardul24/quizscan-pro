@@ -1,3 +1,4 @@
+import AnswerReview from '../shared/AnswerReview';
 import { useState } from 'react';
 import { ArrowRight, ChevronDown, ClipboardList } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
@@ -15,7 +16,7 @@ export default function MyResults() {
     <main className="app-page">
       <header className="page-header">
         <h1>My results</h1>
-        <p>Open a quiz to read your teacher’s feedback.</p>
+        <p>Open a quiz to review your answers and teacher feedback.</p>
       </header>
       {status !== 'ready' ? (
         <p className="empty-state" role="status">
@@ -50,6 +51,7 @@ export default function MyResults() {
                 </button>
                 {isExpanded && (
                   <div className="student-result-feedback">
+                    <AnswerReview submission={s} />
                     <h3>Teacher feedback</h3>
                     <p>{s.feedback || 'Your teacher hasn’t added feedback yet.'}</p>
                   </div>

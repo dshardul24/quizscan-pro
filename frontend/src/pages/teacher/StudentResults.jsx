@@ -1,3 +1,4 @@
+import AnswerReview from '../shared/AnswerReview';
 import { useState } from 'react';
 import { doc, collection, writeBatch, serverTimestamp } from 'firebase/firestore';
 import { useParams } from 'react-router-dom';
@@ -69,7 +70,8 @@ export default function StudentResults() {
                 </div>
                 <Score submission={sub} />
               </div>
-              {editing === sub.id ? (
+              <AnswerReview submission={sub} questions={quiz.questions} />
+                {editing === sub.id ? (
                 <form onSubmit={event => submitFeedback(event, sub)}>
                   <textarea className="form-control" rows={3} aria-label={`Feedback for ${sub.studentName}`}
                     placeholder="Write feedback for this student" maxLength={4000} value={fbText}

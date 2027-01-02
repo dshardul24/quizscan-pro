@@ -1,3 +1,4 @@
+import QuizSettings, { useDefaults } from './QuizSettings';
 import { useState, useRef, useEffect } from 'react';
 import { ArrowLeft, ArrowRight, Check, Clock, FileText, GripVertical, PenLine, Plus, Trash2, Upload } from 'lucide-react';
 import './teacher.css';
@@ -22,6 +23,7 @@ const emptyQuestion = (timeSeconds) => ({
 
 export default function CreateQuiz() {
   const { user, profile } = useAuth();
+  const [delivery, setDelivery] = useDefaults(user);
   const navigate = useNavigate();
 
   const [manual, setManual] = useState(false);
@@ -138,6 +140,7 @@ export default function CreateQuiz() {
     if (invalid) return toast.error('Please fill in all question texts and options.');
     if (questions.length === 0) return toast.error('Add at least one question.');
 
+    if (!delivery) return toast.error('Load quiz settings before publishing.');
     setPublishing(true);
     const code = genCode();
     try {
@@ -146,7 +149,7 @@ export default function CreateQuiz() {
         code,
         teacherUid: user.uid,
         teacherName: profile.name,
-        questions: questions.map(({ id, ...rest }) => rest),
+        questions: questions.map(({ id, ...rest }, i) => i === 0 ? { ...rest, delivery } : rest),
         status: 'active',
         timePerQuestion,
         createdAt: serverTimestamp(),
@@ -167,6 +170,7 @@ export default function CreateQuiz() {
       <header className="page-header">
         <h1 ref={heading} tabIndex={-1}>Create quiz</h1>
       </header>
+      <QuizSettings value={delivery} onChange={setDelivery} />
       <ol className="teacher-steps" aria-label="Quiz setup">
         {['Setup', 'Questions', 'Publish'].map((label, i) => (
           <li key={label} aria-current={step === i + 1 ? 'step' : undefined} className={i < step ? 'reached' : ''}>

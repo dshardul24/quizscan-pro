@@ -1,3 +1,4 @@
+import QuizSettings, { useDefaults } from './QuizSettings';
 import { useState, useEffect } from 'react';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { db } from '../../firebase/config';
@@ -8,6 +9,7 @@ import { CreateLink, LoadState, QuizList, TeacherStats } from './TeacherUI';
 
 export default function TeacherDashboard() {
   const { user, profile } = useAuth();
+  const [delivery, setDelivery] = useDefaults(user);
   const firstName = profile?.name?.trim().split(' ')[0];
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -55,6 +57,7 @@ export default function TeacherDashboard() {
         <h1>Welcome back{firstName && ', ' + firstName}</h1>
         <CreateLink />
       </header>
+      <QuizSettings user={user} value={delivery} onChange={setDelivery} />
       {failed || loading ? <LoadState failed={failed} label="your dashboard" /> : (
         <>
           <TeacherStats items={[

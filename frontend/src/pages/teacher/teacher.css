@@ -330,3 +330,9 @@
   .teacher-steps li + li::before { display: none; }
   .teacher-step-actions .btn { padding-inline: 10px; }
 }
+
+.delivery-panel { padding: 16px 20px; margin-bottom: 20px; border: 1px solid #8494ae55; border-radius: 14px; }
+.delivery-panel summary { cursor: pointer; font-weight: 650; }
+.delivery-panel label { display: flex; align-items: flex-start; gap: 12px; cursor: pointer; margin: 18px 0; }
+.delivery-panel input { width: 20px; height: 20px; flex: none; accent-color: #4f46e5; }
+.delivery-panel small { display: block; font-weight: 400; opacity: .8; margin-top: 4px; line-height: 1.5; }

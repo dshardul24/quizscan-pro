@@ -148,3 +148,29 @@ test('a mismatched file type is rejected before sending material to the provider
   const file = require('node:path').join(__dirname, '../../frontend/src/assets/hero.png');
   await assert.rejects(scanDocument(file, 'application/pdf', 1, {}), /do not match/);
 });
+
+const { advance } = require('../routes/quizzes');
+for (const lockAnswers of [true, false]) for (const allowBack of [true, false]) {
+  test(`quiz navigation: lock=${lockAnswers}, back=${allowBack}`, () => {
+    const q = { questions: [{ ...question, delivery: { lockAnswers, allowBack } }, question] };
+    const first = advance(q, undefined, { index: 0, choice: 1, remaining: 5000 });
+    const change = () => advance(q, first, { index: 0, choice: 2 });
+    if (lockAnswers) assert.throws(change, /locked/);
+    else assert.equal(change().answers[0], 2);
+    const next = advance(q, first, { index: 0, move: 1, remaining: 0 });
+    const back = () => advance(q, next, { index: 1, move: -1 });
+    if (!allowBack) assert.throws(back, /Reload/);
+    else {
+      assert.deepEqual(back().answers, [1, null]);
+      assert.throws(() => advance(q, back(), { index: 0, choice: 2 }), /expired/);
+    }
+  });
+}
+
+test('grading uses recorded choices for configured quizzes', async () => {
+  const db = store({ ...quiz, questions: [{ ...question, delivery: { lockAnswers: true } }] });
+  const request = { attemptId: 'test', answers: [1] };
+  await assert.rejects(saveAttempt(db, 'q', student, request), /Finish/);
+  db.records.get('quizzes/q/participants/student').progress = { current: 0, answers: [0] };
+  assert.equal((await saveAttempt(db, 'q', student, request)).score, 0);
+});

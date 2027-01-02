@@ -23,6 +23,16 @@ function Attempt({ quizId }) {
   const [current, setCurrent] = useState(0);
   const [answers, setAnswers] = useState({});
   const latest = useRef({});
+  const times = useRef([]);
+  const deadline = useRef(0);
+  const [pending, setPending] = useState(false);
+  function restore(progress) {
+    if (!progress) return;
+    times.current = progress.times;
+    latest.current = Object.fromEntries(progress.answers.flatMap((a,i) => a == null ? [] : [[i,a]]));
+    setAnswers(latest.current);
+    setCurrent(progress.current);
+  }
   const [timeLeft, setTimeLeft] = useState(0);
   const [phase, setPhase] = useState('loading');
   const [error, setError] = useState('');
@@ -40,6 +50,7 @@ function Attempt({ quizId }) {
     let live = true;
     api(user, 'quizzes/' + quizId).then(data => {
       if (!live) return;
+      restore(data.progress);
       setQuiz(data);
       setPhase('quiz');
     }).catch(err => { if (live) { setError(err.message); setPhase('unavailable'); } });
@@ -63,32 +74,44 @@ function Attempt({ quizId }) {
     }
   }, [quiz, quizId, user, attemptId]);
 
-  const handleNextQuestion = useCallback(() => {
+  const save = useCallback(async (move, choice) => {
     if (closed.current || busy.current) return;
-    if (current + 1 === quiz.questions.length) return submit();
-    setCurrent(current + 1);
-  }, [current, quiz, submit]);
+    busy.current = true;
+    setPending(true);
+    setError('');
+    const finish = move === 1 && current === quiz.questions.length - 1;
+    try {
+      const progress = await api(user, 'quizzes/' + quizId + '/progress', {
+        index: current, choice, move: finish ? 0 : move,
+        remaining: Math.max(0, deadline.current - Date.now()),
+      });
+      restore(progress);
+      busy.current = false;
+      if (finish) await submit();
+    } catch (err) {
+      busy.current = false;
+      setError(err.message + ' Reload to resume from your last saved answer.');
+    } finally { setPending(false); }
+  }, [current, quiz, quizId, user, submit]);
+
+  function handleNextQuestion() { save(1); }
 
   useEffect(() => {
     if (phase !== 'quiz') return;
-    const duration = quiz.questions[current].timeSeconds || 30;
-    const deadline = Date.now() + duration * 1000;
-    setTimeLeft(duration);
+    const duration = times.current[current] ?? (quiz.questions[current].timeSeconds || 30) * 1000;
+    deadline.current = Date.now() + duration;
+    setTimeLeft(Math.ceil(duration / 1000));
+    if (!duration) return;
     const timer = setInterval(() => {
-      const seconds = Math.ceil((deadline - Date.now()) / 1000);
-      if (seconds <= 0) {
+      const seconds = Math.ceil((deadline.current - Date.now()) / 1000);
+      setTimeLeft(Math.max(0, seconds));
+      if (seconds <= 0 && !busy.current) {
         clearInterval(timer);
-        handleNextQuestion();
-      } else setTimeLeft(seconds);
+        save(1);
+      }
     }, 250);
     return () => clearInterval(timer);
-  }, [phase, current, quiz, handleNextQuestion]);
-
-  function handleAnswer(index) {
-    if (latest.current[current] !== undefined || busy.current || closed.current) return;
-    latest.current = { ...latest.current, [current]: index };
-    setAnswers(latest.current);
-  }
+  }, [phase, current, quiz, save]);
 
   const heading = useRef(null);
   const nextButton = useRef(null);
@@ -151,7 +174,7 @@ function Attempt({ quizId }) {
                     <div>
                       <h3>{i + 1}. {q.question}</h3>
                       <p>{selected == null ? 'Not answered' : <>You chose <strong>{q.options[selected]}</strong></>}</p>
-                      {!right && <p className="is-right">Correct answer <strong>{q.options[correct]}</strong></p>}
+                      <p className="is-right">Teacher answer <strong>{q.options[correct]}</strong></p>
                     </div>
                   </li>
                 );
@@ -168,7 +191,7 @@ function Attempt({ quizId }) {
   const count = quiz.questions.length;
   const last = current + 1 === count;
   const answered = answers[current] !== undefined;
-  const previousAnswers = Object.keys(answers).length - Number(answered);
+  const previousAnswers = Object.keys(answers).filter(i => Number(i) < current).length;
   return (
     <main className="app-page student-attempt">
       <div className="student-columns">
@@ -194,10 +217,11 @@ function Attempt({ quizId }) {
           <div className="student-choices">
             {q.options.map((option, i) => (
               <button key={i} className={answers[current] === i ? 'option-btn selected' : 'option-btn'}
-                aria-pressed={answers[current] === i} disabled={answered}
+                aria-pressed={answers[current] === i} disabled={pending || !timeLeft || (quiz.lockAnswers && answered)}
                 onClick={event => {
-                  handleAnswer(i);
-                  if (event.detail === 0) requestAnimationFrame(() => nextButton.current?.focus());
+                  if (Date.now() >= deadline.current) return;
+                  save(0, i);
+                  if (quiz.lockAnswers && event.detail === 0) requestAnimationFrame(() => nextButton.current?.focus());
                 }}>
                 <span className="student-letter">{LETTERS[i]}</span>
                 <span>{option}</span>
@@ -205,18 +229,21 @@ function Attempt({ quizId }) {
               </button>
             ))}
           </div>
+          {error && <p role="alert">{error}</p>}
           <footer className="student-quiz-controls quiz-next">
             <p id="answer-hint" role="status">
-              <LockKeyhole size={15} aria-hidden="true" />
-              {answered ? 'Answer locked in' : 'Your first choice is final.'}
+              {quiz.lockAnswers && <LockKeyhole size={15} aria-hidden="true" />}
+              {pending ? 'Saving...' : !timeLeft ? 'Time expired.' : quiz.lockAnswers
+                ? answered ? 'Answer locked in' : 'Your first choice is final.'
+                : 'You can change your answer.'}
+              {quiz.allowBack ? ' Backtracking allowed.' : ' Forward only.'}
             </p>
             <div className="student-advance">
-              {!answered && <button className="btn btn-quiet" type="button" onClick={handleNextQuestion}>
-                {last ? 'Skip and submit' : 'Skip'}
-              </button>}
+              {quiz.allowBack && current > 0 && <button type="button" className="btn btn-secondary"
+                disabled={pending} onClick={() => save(-1)}>Previous</button>}
               <button ref={nextButton} type="button" className="btn btn-primary"
-                disabled={!answered} onClick={handleNextQuestion}>
-                {last ? <>Submit quiz <Send size={17} aria-hidden="true" /></> : <>Next question <ArrowRight size={18} aria-hidden="true" /></>}
+                disabled={pending} onClick={handleNextQuestion}>
+                {!answered ? last ? "Skip and submit" : "Skip" : last ? <>Submit quiz <Send size={17} aria-hidden="true" /></> : <>Next question <ArrowRight size={18} aria-hidden="true" /></>}
               </button>
             </div>
           </footer>
